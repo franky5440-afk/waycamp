@@ -114,7 +114,7 @@ def test_modelId_沒有_1m_就是二十萬(tmp_path):
 
 
 @pytest.mark.parametrize("model_id", [
-    "claude-fable-5-1", "claude-fable-5", "claude-opus-5", "claude-haiku-5-5",
+    "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5", "claude-haiku-5-5",
     "claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-4-7",
     "claude-opus-4-6", "claude-sonnet-4-6"])
 def test_原生_1m_的模型沒有_1m_標記也是一百萬(tmp_path, model_id):

@@ -471,6 +471,17 @@ def test_fable_的價格四個欄位都要有而且_cache_read_是特例():
         "Fable 是 0.025 倍的特例（$0.25），不是一般的 0.1 倍（$1.00）"
 
 
+def test_fable_5_2_降價_cache_read_仍是_0_025_倍():
+    """2026-11-12 Fable 5.2 發布（Frank 截圖）：input 8、output 40，比 5.1 便宜兩成。
+    cache_read 0.2 仍是 0.025 倍；用 5.1 的價格或 0.1 倍（$0.80）都會算錯。
+    """
+    fable = pricing.load_table()["models"]["claude-fable-5-2"]
+    assert (fable["input"], fable["output"], fable["cache_write"], fable["cache_write_1h"]) \
+        == (8.0, 40.0, 10.0, 16.0)
+    assert fable["cache_read"] == 0.20, "Fable 5.2 是 0.025 倍（$0.20），不是 0.1 倍（$0.80）"
+    assert fable["display"] == "Fable 5.2"
+
+
 def test_opus_5_5_與_fable_5_的_cache_read_各有各的倍率():
     """2026-09-23 官方價目表：Opus 5.5 cache 讀取是 input 的 0.05 倍（註腳 2），
     Fable 5（非 5.1）則是一般的 0.1 倍。兩個都很容易被順手套錯。
