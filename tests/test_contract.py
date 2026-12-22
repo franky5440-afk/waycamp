@@ -494,6 +494,18 @@ def test_opus_5_5_與_fable_5_的_cache_read_各有各的倍率():
         "Fable 5 是一般的 0.1 倍，0.025 倍只限 5.1"
 
 
+def test_opus_5_6_與_sonnet_5_6_的_cache_read_都是_0_05_倍():
+    """2026-12-22 官方價目表（Frank 截圖）：兩者各欄與 5.5 同價，
+    cache_read 是 input 的 0.05 倍，不是一般的 0.1 倍。
+    """
+    models = pricing.load_table()["models"]
+    fields = ("display", "input", "output", "cache_write", "cache_write_1h", "cache_read")
+    assert tuple(models["claude-opus-5-6"][f] for f in fields) \
+        == ("Opus 5.6", 4.0, 20.0, 5.0, 8.0, 0.20)
+    assert tuple(models["claude-sonnet-5-6"][f] for f in fields) \
+        == ("Sonnet 5.6", 2.0, 10.0, 2.5, 4.0, 0.10)
+
+
 def test_用量為零的模型不要報價格錯誤():
     """<synthetic> 這種佔位模型用量是 0，卻照樣佔一行錯誤訊息顯示在桌面上。
 
