@@ -12,10 +12,11 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from collector import usage_api, transcript_scan, pricing, history, session_context, peer
-from collector import daily, forecast, party
+from collector import daily, forecast, party, report
 
 STATE_DIR = Path.home() / ".cache" / "claude-usage-widget"
 STATE_FILE = STATE_DIR / "state.json"
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "widget" / "claude-usage.widget" / "assets"
 DISPATCH_DIR = (Path.home() / "Library" / "Application Support" / "Claude"
                 / "local-agent-mode-sessions")
 
@@ -273,8 +274,24 @@ def fetch_usage_throttled():
         return None, msg
 
 
+def _write_report(cache_dir: Path, today_entry: Optional[Dict[str, Any]]) -> None:
+    """產生報表頁；內容沒變就不重寫，免得每 30 秒寫一次同樣的檔。"""
+    days = dict(history.load(cache_dir)["days"])
+    today = datetime.now(TW).date()
+    if today_entry is not None:
+        # 帳本要到換日才會寫入當天，今天那扇窗得用即時掃描的數字
+        days[today.isoformat()] = today_entry
+    page = report.render_html(days, pricing.load_table(), today, ASSETS_DIR)
+    path = Path(cache_dir) / "report.html"
+    if path.exists() and path.read_text(encoding="utf-8") == page:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(page, encoding="utf-8")
+
+
 def _sync_history(cache_dir: Path, projects_dir: Path,
-                  dispatch_dir: Path = None) -> List[str]:
+                  dispatch_dir: Path = None,
+                  today_entry: Optional[Dict[str, Any]] = None) -> List[str]:
     """更新歷史帳本與 report.html，回傳這輪要併入 state["errors"] 的訊息。"""
     errors: List[str] = []
     cache_path = Path(cache_dir)
@@ -293,22 +310,16 @@ def _sync_history(cache_dir: Path, projects_dir: Path,
             elif not broken_before and broken_path.exists():
                 history.rebuild(cache_dir=cache_dir, projects_dir=projects_dir,
                                 dispatch_dir=dispatch_dir)
-        report = history.weekly_report(cache_dir)
-        cache_path.mkdir(parents=True, exist_ok=True)
-        with open(cache_path / "report.html", "w", encoding="utf-8") as f:
-            f.write(history.render_html(report))
+        _write_report(cache_path, today_entry)
     except Exception as e:
-        errors.append(f"歷史週報產生失敗: {e}")
+        errors.append(f"歷史報表產生失敗: {e}")
     if not broken_before and broken_path.exists():
         try:
             history.rebuild(cache_dir=cache_dir, projects_dir=projects_dir,
                             dispatch_dir=dispatch_dir)
-            report = history.weekly_report(cache_dir)
-            cache_path.mkdir(parents=True, exist_ok=True)
-            with open(cache_path / "report.html", "w", encoding="utf-8") as f:
-                f.write(history.render_html(report))
+            _write_report(cache_path, today_entry)
         except Exception as e:
-            errors.append(f"歷史週報產生失敗: {e}")
+            errors.append(f"歷史報表產生失敗: {e}")
         errors.append(
             "歷史帳本檔案損毀，已另存為 history.json.broken 並重新補建")
     return errors
@@ -369,7 +380,12 @@ def main() -> int:
     # 週報是附加產物，失敗只記進 errors，不影響 state 主體與結束碼。
     # 要排在組裝 state 之前，第一次執行的 7 天走勢才有帳本可讀。
     extra_errors = [] if session_error is None else [session_error]
-    extra_errors.extend(_sync_history(cache_dir, projects_dir, dispatch_dir=DISPATCH_DIR))
+    today_entry = None
+    if scan_result is not None:
+        today_entry = {"by_model": scan_result["totals"]["today_by_model"],
+                       "projects": {p["name"]: p["tokens"] for p in scan_result["projects"]}}
+    extra_errors.extend(_sync_history(cache_dir, projects_dir, dispatch_dir=DISPATCH_DIR,
+                                      today_entry=today_entry))
 
     days = None
     try:
