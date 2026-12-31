@@ -1,8 +1,13 @@
 """讀取另一台 collector 已整理好的 session context。"""
 import json
 import math
+import re
 import subprocess
 from datetime import datetime, timezone
+
+MAX_PARTY = 8
+ADDRESS = re.compile(r"[A-Za-z0-9_-]{1,64}")
+STATUS = ("working", "blocked", "rest")
 
 
 def load_config(path):
@@ -25,7 +30,7 @@ def load_config(path):
 
 
 def _failure(label, error, generated_at=None):
-    return {"label": label, "ok": False, "sessions": [], "error": error,
+    return {"label": label, "ok": False, "sessions": [], "party": [], "error": error,
             "generated_at": generated_at}
 
 
@@ -55,8 +60,28 @@ def _clean_session(session):
     return result
 
 
+def _clean_party(members):
+    """只收對方自己的隊員；host 有值的是別台轉來的（包含我們自己）。"""
+    result = []
+    for m in members if isinstance(members, list) else []:
+        if len(result) == MAX_PARTY:
+            break
+        if not isinstance(m, dict) or m.get("host") is not None:
+            continue
+        texts = {k: m.get(k) for k in ("id", "project", "last_active_at")}
+        if not all(isinstance(v, str) and v for v in texts.values()):
+            continue
+        hp, address, status = m.get("hp"), m.get("address"), m.get("status")
+        if hp is not None and not (type(hp) is int and 0 <= hp <= 100):
+            continue
+        result.append({**{k: v[:200] for k, v in texts.items()}, "hp": hp,
+                       "address": address if isinstance(address, str) and ADDRESS.fullmatch(address) else None,
+                       "status": status if isinstance(status, str) and status in STATUS else None})
+    return result
+
+
 def fetch_peer(config, runner=subprocess.run, now=None):
-    """以 SSH 讀取對方 state，只回傳清理過的 sessions。"""
+    """以 SSH 讀取對方 state，只回傳清理過的 sessions 與 party。"""
     label = config.get("label", "") if isinstance(config, dict) else ""
     target = config.get("ssh_target") if isinstance(config, dict) else None
     if not isinstance(target, str) or not target:
@@ -69,6 +94,8 @@ def fetch_peer(config, runner=subprocess.run, now=None):
         if result.returncode != 0:
             return _failure(label, "無法讀取對方資料")
         state = json.loads(result.stdout)
+        # 孤立的 surrogate 解析得過、寫檔會炸，會害整份 state.json 停更；在這裡就當格式錯誤
+        json.dumps(state, ensure_ascii=False).encode("utf-8")
         if not isinstance(state, dict) or not isinstance(state.get("sessions"), list):
             return _failure(label, "對方資料格式錯誤")
         generated_at = state.get("generated_at")
@@ -94,6 +121,7 @@ def fetch_peer(config, runner=subprocess.run, now=None):
             if len(sessions) == 3:
                 break
         return {"label": label, "ok": True, "sessions": sessions,
+                "party": _clean_party(state.get("party")),
                 "error": None, "generated_at": generated_at}
     except subprocess.TimeoutExpired:
         return _failure(label, "連線對方逾時")

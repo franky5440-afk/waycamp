@@ -21,6 +21,12 @@ LONG_CONTEXT_WINDOW = 1_000_000
 NATIVE_1M_MODELS = ("claude-fable-5", "claude-opus-5", "claude-haiku-5", "claude-sonnet-5",
                     "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6")
 
+# 這些模型在 1M 容量下，預設約 40 萬就會自動壓縮；4.6 要到容量上限才壓
+# https://code.claude.com/docs/en/model-config （2026-12-31 查）
+AUTO_COMPACT_MODELS = tuple(m for m in NATIVE_1M_MODELS if not m.endswith("-4-6"))
+AUTO_COMPACT_WINDOW = 400_000
+MIN_COMPACT_WINDOW = 100_000
+
 # 台灣時間（SPEC §4.1：時間欄位進 state 之前就換算完）
 TW = timezone(timedelta(hours=8))
 
@@ -40,6 +46,26 @@ def context_tokens(usage: Dict[str, Any]) -> int:
     return ((usage.get("input_tokens") or 0)
             + (usage.get("cache_read_input_tokens") or 0)
             + (usage.get("cache_creation_input_tokens") or 0))
+
+
+def compact_window(model: Optional[str], context_window: Optional[int],
+                   settings: Any = None) -> Optional[int]:
+    """這個對話用到多少 token 會自動壓縮。settings 是 ~/.claude/settings.json 的內容。"""
+    if model is None or context_window is None:
+        return None
+    settings = settings if isinstance(settings, dict) else {}
+    per_model = settings.get("modelSettings")
+    entry = per_model.get(model.replace("[1m]", "")) if isinstance(per_model, dict) else None
+    # 個別模型的設定優先於整體設定
+    for source in (entry, settings):
+        value = source.get("autoCompactWindow") if isinstance(source, dict) else None
+        if value == "auto":
+            break
+        if type(value) is int and value >= MIN_COMPACT_WINDOW:
+            return min(value, context_window)
+    if model.startswith(AUTO_COMPACT_MODELS):
+        return min(AUTO_COMPACT_WINDOW, context_window)
+    return context_window
 
 
 def _read_relevant_lines(path: Path) -> Tuple[List[str], List[str]]:

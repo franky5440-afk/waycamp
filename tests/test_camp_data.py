@@ -250,6 +250,6 @@ def test_main_跑完會寫出隊伍與職業記憶(tmp_path, monkeypatch):
     _session(tmp_path / ".claude" / "projects", "demo", 1)
     assert main.main() == 0
     s = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
-    assert [m["project"] for m in s["party"]] == ["demo"] and s["party"][0]["hp"] == 90
+    assert [m["project"] for m in s["party"]] == ["demo"] and s["party"][0]["hp"] == 75
     memory = state_dir / "party_jobs.json"
     assert memory.stat().st_mode & 0o777 == 0o600

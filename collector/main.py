@@ -206,7 +206,12 @@ def _build_party(projects_dir: Path, peer_state: Optional[Dict[str, Any]],
             memory = json.load(f)
     except (OSError, ValueError, RecursionError):
         memory = {}  # 沒有或壞掉就重來，頂多職業重新分配
-    rows = party.collect(projects_dir, DISPATCH_DIR)
+    try:
+        with open(Path.home() / ".claude" / "settings.json", encoding="utf-8") as f:
+            settings = json.load(f)  # 只取自動壓縮的設定，其他內容不留
+    except (OSError, ValueError, RecursionError):
+        settings = None
+    rows = party.collect(projects_dir, DISPATCH_DIR, settings)
     try:
         links = herdr.load()
     except Exception:

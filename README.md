@@ -85,9 +85,9 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
 - **repo 位置**：launchd 會以你的身分每 30 秒執行 repo 裡的 collector，請把 repo 放在自己的家目錄底下，不要放在 `/tmp`、`/Users/Shared` 這類其他人也能寫入的位置。
 - **移除**：執行 `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`，再刪除 `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` 與 `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink。
 
-- **怎麼看**：營火大小是本次 session 剩餘的額度，月亮（白天是太陽）的位置是這段時間過了多久；一位旅人是一個對話，HP 是剩餘的 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。天色跟著電腦時間走：白天、黃昏、晚上，半夜城鎮會熄燈。
+- **怎麼看**：營火大小是本次 session 剩餘的額度，月亮（白天是太陽）的位置是這段時間過了多久；一位旅人是一個對話，HP 是離自動壓縮還剩多少 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。天色跟著電腦時間走：白天、黃昏、晚上，半夜城鎮會熄燈。
 - **旅人的動作**：作業中會揮武器或做職業動作，等你回應時會舉手（隊伍列顯示「需要你」），待機時只有微動。
-- **搭配 Herdr（選用）**：如果有用 [Herdr](https://github.com/franky5440-afk/herdr-traveler) 的旅人卡片，兩邊同一個對話會是同一個職業、做同一種動作，約 2 秒更新一次。沒有 Herdr 也能完整使用，只是不會舉手，因為目前只有 Herdr 會告訴我們「正在等你回應」。
+- **搭配 Herdr（選用）**：如果有用 [Herdr](https://github.com/franky5440-afk/herdr-traveler) 的旅人卡片，兩邊同一個對話會是同一個職業、做同一種動作，約 2 秒更新一次。沒有 Herdr 也能完整使用，動作改讀 Claude Code 自己的狀態，約 30 秒更新一次。
 - **報表頁**：一扇窗是一天，一棟樓是一週，燈越亮用得越多；點窗戶看當天各模型的花費估算。
 
   ![報表頁：夜晚小鎮（畫面為示範資料）](docs/mac-report.webp)

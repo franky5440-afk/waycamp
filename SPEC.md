@@ -331,7 +331,7 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 
 - **讀對方 collector 已算好的 `state.json`，不掃對方的逐字稿**：`/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 <target> cat .cache/claude-usage-widget/state.json`，argv 不經 shell，整體逾時 5 秒。
 - **設定檔** `~/.config/claude-usage-widget/peer.json`：`{"ssh_target": "...", "label": "..."}`。**不進 repo**（repo 公開，主機與帳號不外流）；不存在或無效＝功能關閉。
-- **只取對方的 `sessions`，絕不讀對方的 `peer`**（否則兩台互轉成迴圈）。逐筆驗型別、只帶白名單欄位、字串截 200 字、最多 3 條。
+- **只取對方的 `sessions` 與 `party` 中 `host` 為 `null` 的隊員（最多 8 位），絕不讀對方的 `peer`**（否則兩台互轉成迴圈）。逐筆驗型別、只帶白名單欄位、字串截 200 字、最多 3 條。
 - 對方 `generated_at` 超過 600 秒＝過期，sessions 清空。
 - **安靜失敗**：連不上／逾時／格式錯只記在 `peer.error`，不進 `state["errors"]`；前端在 `peer` 為 null、`ok:false` 或 sessions 為空時整段不畫。
 - 顯示：本機 3 條之下加小標 `peer.label`，再列對方最多 3 條（Frank：本機＋對方各 3 條）。
@@ -354,10 +354,10 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 - `daily`：固定 7 筆 `{"date","usd"}`，由舊到新，最後一筆是今天。
 - `party`：最多 8 筆 `{"id","project","job","hp","state","last_active_at","host","address","status"}`，另有 `party_more`（沒列出的人數）。
   - 兩小時內有活動的對話都入隊，不足 3 位用最近閒置的補到 3；另一台電腦的對話（§13）也入隊，`host` 為其名稱，本機為 `null` 且優先。
-  - `hp`＝100 − context 百分比；查不到分母為 `null`。
+  - `hp`＝離自動壓縮還剩幾 %，跟 Claude Code 狀態列、Herdr 同一個算法；查不到分母為 `null`。分母預設：原生 1M 的新模型 40 萬，其他用模型容量；`~/.claude/settings.json` 的 `autoCompactWindow`（個別模型優先）有設就照設定。環境變數與關閉自動壓縮的情況不處理。`sessions[].percent` 仍以模型容量計算。
   - 主對話在等子代理時自己的檔不會更新，所以子代理的活動時間算進主對話。
   - 職業與站位記在 `party_jobs.json`，同一個對話固定。
-  - `address`：這個對話所在的 Herdr 終端機位址，沒有為 `null`。`status`：Claude Code 自己記錄的狀態（`working`／`rest`），不認得或沒有為 `null`。詳見 §14.7。
+  - `address`：這個對話所在的 Herdr 終端機位址，沒有為 `null`。`status`：Claude Code 自己記錄的狀態（`working`／`blocked`／`rest`；`shell` 算作業中、`waiting` 算等回應），不認得或沒有為 `null`。詳見 §14.7。
 
 ### 14.2 畫面
 
@@ -390,9 +390,10 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 兩邊必須能各自獨立運作：沒有 Herdr、`hc` 壞掉或卡住、名冊不存在時，照常顯示且不報錯。
 
 - 動作來源依序：`hc ls --json` 的 `terminals[].status`（`working`、`blocked`，其餘當待機）→ `party[].status` → `party[].state`。widget 每 2 秒讀一次，`hc` 1 秒沒回應就放棄。
-- 對話對應：`~/.config/herdr-app/data/traveler/sessions/<address>.json` 的 `sessionId`，只查 `hc ls` 列出的本機位址。
+- 對話對應：`~/.config/herdr-app/data/traveler/sessions/<address>.json` 的 `sessionId`，只查 `hc ls` 列出的本機位址。快取沒有 `sessionId` 時（舊版、背景對話），改用 `sessionName` 對 `~/.claude/sessions/` 的 `name`，兩邊都唯一才算。
+- 另一台的對話：對方在自己的 `party` 帶本機位址，這台用 `hc ls` 的「機器名/位址」對上；兩台遠端位址相同就不對。兩台都要是有這個欄位的版本。
 - 職業：同資料夾的 `roster.json`（`version` 必須是 1）優先，可以重複；其他人保住自己原本的職業。
 - `~/.claude/sessions/` 只開 `<數字>.json`，不得開同資料夾的 `.key`。
 - 對話編號、工作目錄與 Herdr 的分頁名稱不得寫進 `state.json` 或顯示在畫面上。
 
-契約：`tests/test_herdr_link.py`、`tests/view_herdr.test.js`。
+契約：`tests/test_herdr_link.py`、`tests/test_peer_party.py`、`tests/view_herdr.test.js`。

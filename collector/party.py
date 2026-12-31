@@ -48,7 +48,7 @@ def _main_candidates(projects_dir: Path, dispatch_dir):
     return sorted(mains, key=lambda item: item[0], reverse=True)
 
 
-def collect(projects_dir, dispatch_dir=None) -> List[Dict[str, Any]]:
+def collect(projects_dir, dispatch_dir=None, settings=None) -> List[Dict[str, Any]]:
     """回傳帶 id 的對話列，由新到舊：兩小時內全部，不足 3 個就補最近的。"""
     now = time.time()
     rows: List[Dict[str, Any]] = []
@@ -68,6 +68,8 @@ def collect(projects_dir, dispatch_dir=None) -> List[Dict[str, Any]]:
             continue
         row["id"] = _row_id(path)
         row["session_id"] = path.stem  # 只拿來跟 Herdr 對照，不寫進任何輸出
+        row["compact_window"] = session_context.compact_window(
+            row["model"], row["context_window"], settings)
         rows.append(row)
     return rows
 
@@ -79,18 +81,34 @@ def _age(row: Dict[str, Any], now: datetime) -> float:
         return float("inf")
 
 
-def _hp(percent: Any) -> Optional[int]:
+def _hp(row: Dict[str, Any]) -> Optional[int]:
+    """離自動壓縮還剩幾 %；對方已經算好的直接用。"""
+    if "hp" in row:
+        return row["hp"]
+    percent, tokens, window = (row.get(k) for k in ("percent", "tokens", "compact_window"))
+    if window and percent is not None:
+        percent = tokens / window * 100
     if (isinstance(percent, bool) or not isinstance(percent, (int, float))
             or not math.isfinite(percent)):
         return None
     return max(0, min(100, round(100 - percent)))
 
 
-def _peer_rows(peer: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """替另一台電腦的對話補上 id 與 host。"""
+def _peer_rows(peer: Optional[Dict[str, Any]], remotes: List[str]) -> List[Dict[str, Any]]:
+    """替另一台電腦的對話補上 id、host 與這台 Herdr 看到的位址。"""
     if not peer or not peer.get("ok"):
         return []
     label = peer.get("label") or ""
+    if peer.get("party"):
+        rows = []
+        for m in peer["party"]:
+            # 對方只知道自己的位址；這台的 Herdr 會多一段機器名，兩台同名就不猜
+            seen_as = [r for r in remotes if r.split("/")[-1] == m["address"]]
+            key = f"{label}\0{m['id']}"
+            rows.append(dict(m, host=label, address=seen_as[0] if len(seen_as) == 1 else None,
+                             id="peer-" + hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:16]))
+        return rows
+    # 對方還是舊版，只有 sessions
     seen: Dict[str, int] = {}
     rows = []
     for session in peer.get("sessions") or []:
@@ -98,17 +116,18 @@ def _peer_rows(peer: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         # 對方沒有給對話識別，只能用專案名加序號區分
         seen[project] = seen.get(project, 0) + 1
         key = f"{label}\0{project}\0{seen[project]}"
-        rows.append(dict(session, host=label,
+        window = session_context.compact_window(session.get("model"), session.get("context_window"))
+        rows.append(dict(session, host=label, compact_window=window,
                          id="peer-" + hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:16]))
     return rows
 
 
-def _select(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]],
+def _select(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], remotes: List[str],
             now: datetime) -> Tuple[List[Dict[str, Any]], int]:
     """挑出上場的人，回傳（名單, 沒列出的人數）。本機優先佔位。"""
     local = sorted(rows, key=lambda r: _age(r, now))
     eligible = [r for r in local if _age(r, now) <= RECENT_SECONDS]
-    remote = sorted((r for r in _peer_rows(peer) if _age(r, now) <= RECENT_SECONDS),
+    remote = sorted((r for r in _peer_rows(peer, remotes) if _age(r, now) <= RECENT_SECONDS),
                     key=lambda r: _age(r, now))
     # 排序後兩小時內的在前面，所以補位就是接著往下拿
     shortage = MIN_MEMBERS - len(eligible) - len(remote)
@@ -132,7 +151,8 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
     old_jobs = memory.get("jobs")
     old_jobs = {k: v for k, v in old_jobs.items() if v in JOBS} if isinstance(old_jobs, dict) else {}
 
-    selected, more = _select(rows, peer, now)
+    links = links or {}
+    selected, more = _select(rows, peer, links.get("remotes", []), now)
     by_id = {r["id"]: r for r in selected}
 
     # 站位：留下的人不動，新人先填離開者的空位
@@ -145,8 +165,8 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
             order.append(newcomers.pop(0))
     order += newcomers
 
-    links = links or {}
-    addresses = {i: links.get("addresses", {}).get(r.get("session_id")) for i, r in by_id.items()}
+    addresses = {i: r.get("address") or links.get("addresses", {}).get(r.get("session_id"))
+                 for i, r in by_id.items()}
     # 名冊有的照名冊，可以重複
     named = {i: links["jobs"][a] for i, a in addresses.items() if a in links.get("jobs", {})}
     borrowed = memory.get("borrowed")
@@ -174,12 +194,12 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
             "id": member,
             "project": row.get("project"),
             "job": jobs[member],
-            "hp": _hp(row.get("percent")),
+            "hp": _hp(row),
             "state": "active" if _age(row, now) <= ACTIVE_SECONDS else "idle",
             "last_active_at": row.get("last_active_at"),
             "host": row.get("host"),
             "address": addresses[member],
-            "status": links.get("status", {}).get(row.get("session_id")),
+            "status": row.get("status") or links.get("status", {}).get(row.get("session_id")),
         })
 
     # 在場的排到最後，超過上限時先忘掉最久沒出現的

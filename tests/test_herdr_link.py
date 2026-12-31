@@ -1,7 +1,7 @@
 """與 Herdr 旅人卡片同步：對話對應、職業名冊、狀態備援。沒有 Herdr 時一切照舊。
 
 介面：
-  herdr.load(home) -> {"addresses": {sessionId: address}, "jobs": {address: job}, "status": {sessionId: "working"|"rest"}}
+  herdr.load(home) -> {"addresses": {sessionId: address}, "jobs": {address: job}, "status": {sessionId: "working"|"blocked"|"rest"}, "remotes": [遠端位址]}
   party.build(rows, peer, now, memory, links=None)；隊員多 address、status 兩欄（沒有就是 None）
 """
 import json
@@ -15,7 +15,7 @@ from collector import herdr, main, party
 
 NOW = datetime(2026, 12, 31, 12, 0, tzinfo=timezone(timedelta(hours=8)))
 JOBS = party.JOBS
-EMPTY = {"addresses": {}, "jobs": {}, "status": {}}
+EMPTY = {"addresses": {}, "jobs": {}, "status": {}, "remotes": []}
 
 
 def _hc(home, body, code=0):
@@ -98,7 +98,7 @@ def test_名冊壞掉或版本不認得就當沒有(tmp_path, roster):
     assert herdr.load(tmp_path)["jobs"] == {}
 
 
-def test_Claude_自己寫的狀態只認得兩種而且不碰鑰匙檔(tmp_path, monkeypatch):
+def test_Claude_自己寫的狀態只認得這幾種而且不碰鑰匙檔(tmp_path, monkeypatch):
     d = tmp_path / ".claude/sessions"
     me = os.getpid()
     _put(d / f"{me}.json", {"sessionId": "live", "status": "busy", "statusUpdatedAt": 1, "peer": "x"})
@@ -110,7 +110,7 @@ def test_Claude_自己寫的狀態只認得兩種而且不碰鑰匙檔(tmp_path,
     monkeypatch.setattr(type(d), "open", lambda self, *a, **k: (opened.append(self.name), real(self, *a, **k))[1])
     assert herdr.load(tmp_path)["status"] == {"live": "working"}
     assert not any(n.endswith(".key") for n in opened)
-    for raw, want in (("idle", {"live": "rest"}), ("shell", {}), ("waiting", {}), (None, {}), (["busy"], {})):
+    for raw, want in (("idle", {"live": "rest"}), ("shell", {"live": "working"}), ("waiting", {"live": "blocked"}), ("sleeping", {}), (None, {}), (["busy"], {})):
         _put(d / f"{me}.json", {"sessionId": "live", "status": raw})
         assert herdr.load(tmp_path)["status"] == want, raw
 
