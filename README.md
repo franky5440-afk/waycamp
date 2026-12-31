@@ -1,6 +1,8 @@
-# Claude Usage Widget
+# Waycamp｜旅人營地
 
 [English](README.en.md)
+
+Waycamp 把你的 Claude Code 用量放上桌面：macOS 是一座旅人營地，Linux 是 Cinnamon 的 desklet。
 
 在 Linux Cinnamon 桌面上常駐顯示 [Claude Code](https://claude.com/claude-code) 用量的 desklet（小工具）：額度使用率、成本估算、各專案 token 排行、每個對話當下的 context 佔用，外加可點開的歷史週報。不用開瀏覽器、不用打指令，桌面上隨時看得到。
 
@@ -42,7 +44,7 @@ python3 -m venv .venv
 安裝完之後：
 
 1. 打開 Cinnamon 設定 → Desklets（小工具）
-2. 在「可用的 Desklets」找到「Claude 用量監控」，新增到桌面
+2. 在「可用的 Desklets」找到「Waycamp（Claude 用量監控）」，新增到桌面
 3. 讓 collector 有資料可顯示：手動跑一次，或加進 crontab 排程
 
    ```bash
@@ -74,7 +76,7 @@ python3 -m venv .venv
 ./install-mac.sh
 ```
 
-![macOS 版：旅人營地（畫面為示範資料）](docs/mac-widget.webp)
+![macOS 版：Waycamp 旅人營地（畫面為示範資料）](docs/mac-widget.webp)
 
 腳本會在 Übersicht widgets 目錄建立指向本 repo 的 symlink，並註冊 launchd 定時工作。collector 會在背景每 30 秒執行一次，即使螢幕關閉也會照常更新；widget 只讀取 state.json。重新載入 Übersicht 後，點擊 widget 可開啟本機報表頁。首次更新時 macOS 可能跳出「允許存取鑰匙圈」視窗，請按「永遠允許」。
 

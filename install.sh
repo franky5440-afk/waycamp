@@ -7,7 +7,7 @@ set -euo pipefail
 DESKLET_DIR="$HOME/.local/share/cinnamon/desklets/claude-usage@lintzuyang"
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/desklet/claude-usage@lintzuyang"
 
-echo "=== Claude 用量監控 Desklet 安裝 ==="
+echo "=== Waycamp（Claude 用量監控） Desklet 安裝 ==="
 echo ""
 
 # 檢查來源目錄
@@ -32,7 +32,7 @@ echo "=== 安裝完成 ==="
 echo ""
 echo "後續步驟："
 echo "1. 開啟 Cinnamon 設定 → Desklets（小工具）"
-echo "2. 在「可用的 Desklets」中找到「Claude 用量監控」"
+echo "2. 在「可用的 Desklets」中找到「Waycamp（Claude 用量監控）」"
 echo "3. 點擊「新增到桌面」或雙擊啟用"
 echo "4. 右鍵點擊桌面上的 desklet → 設定，調整更新間隔、顯示選項等"
 echo ""

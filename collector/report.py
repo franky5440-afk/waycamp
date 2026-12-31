@@ -191,8 +191,8 @@ def render_html(days, table, today, assets_dir):
     return (
         '<!DOCTYPE html>\n<html lang="zh-Hant">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        f"<title>用量紀錄</title>\n<style>{_CSS}</style>\n</head>\n<body>\n<main>\n"
-        "<h1>用量紀錄</h1>\n"
+        f"<title>Waycamp 用量紀錄</title>\n<style>{_CSS}</style>\n</head>\n<body>\n<main>\n"
+        "<h1>Waycamp 用量紀錄</h1>\n"
         '<p class="m">一扇窗是一天，一棟樓是一週。燈越亮，那天用得越多。金額為估算值。</p>\n'
         '<div class="k">'
         f'<div><span class="m">近 30 天（成本估算）</span><b id="kpi-30d">{_money(total)}</b></div>'

@@ -1,6 +1,8 @@
-# Claude Usage Widget
+# Waycamp
 
 [繁體中文](README.md)
+
+Waycamp puts your Claude Code usage on your desktop: a travelers' camp on macOS, a Cinnamon desklet on Linux.
 
 A Cinnamon desklet that keeps your [Claude Code](https://claude.com/claude-code) usage on your Linux desktop: quota bars, cost estimates, a per-project token breakdown, how much context each live conversation is using, and a clickable weekly history report. No browser tab, no CLI command — it's just there.
 
@@ -43,7 +45,7 @@ python3 -m venv .venv
 After installing:
 
 1. Open Cinnamon Settings → Desklets
-2. Find "Claude 用量監控" ("Claude Usage Monitor") under available desklets and add it to your desktop
+2. Find "Waycamp（Claude 用量監控）" ("Waycamp (Claude Usage Monitor)") under available desklets and add it to your desktop
 3. Give the collector something to show — run it once by hand, or schedule it with cron:
 
    ```bash
@@ -75,7 +77,7 @@ Requirements: macOS, [Übersicht](https://tracesof.net/uebersicht/) installed, a
 ./install-mac.sh
 ```
 
-![macOS version: Traveler's Camp (sample data)](docs/mac-widget.webp)
+![macOS version: Waycamp (sample data)](docs/mac-widget.webp)
 
 The script creates a symlink to this repository in Übersicht's widgets directory and registers a launchd job. The collector runs in the background every 30 seconds and continues updating while the screen is off; the widget only reads `state.json`. Reload Übersicht; clicking the widget opens the local report page. On the first update, macOS may show an “Allow access to Keychain” prompt; choose “Always Allow”.
 

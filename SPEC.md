@@ -1,4 +1,4 @@
-# SPEC — Cinnamon 桌面 Claude 用量 Widget
+# SPEC — Waycamp（桌面 Claude 用量 Widget）
 
 版本 0.1（2026-09-08 建立）。本檔是**唯一規格權威**；實作行為規則見 `AGENTS.md`，
 專案脈絡見 `CLAUDE.md`。三份檔不重複同一件事。
@@ -343,7 +343,7 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 
 ---
 
-## 14. 旅人營地（Mac 版畫面，Frank 2026-12-31 拍板）
+## 14. Waycamp 旅人營地（Mac 版畫面，Frank 2026-12-31 拍板）
 
 ### 14.1 state.json 追加欄位（既有欄位不變，Linux desklet 照舊可讀）
 
