@@ -104,8 +104,8 @@ def test_install_survives_bootout_failure(tmp_path):
 
 
 def test_widget_command_does_not_run_collector():
-    src = (REPO / "widget" / "claude-usage.widget" / "index.jsx").read_text(encoding="utf-8")
-    line = next(l for l in src.splitlines() if l.startswith("export const command"))
+    src = (REPO / "widget" / "claude-usage.widget" / "lib" / "view.js").read_text(encoding="utf-8")
+    line = next(l for l in src.splitlines() if l.startswith("const COMMAND"))
     assert "collector" not in line
     assert "python" not in line
-    assert "state.json" in src and "cat " in line
+    assert "state.json" in line and "cat " in line

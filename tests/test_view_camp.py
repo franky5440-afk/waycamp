@@ -37,20 +37,20 @@ def test_特效全關時完全不動():
     src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
     style = src[src.index("export const style"):]
     rules = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{[^{}]*animation(?:-name)?:(?! none)", style)]
-    assert len(rules) >= 3, "火焰、使用中的人物、閒置的人物都要會動"
+    assert len(rules) >= 1 and "${view.actionCss(scene.actions)}" in style, "火焰與人物都要會動；人物的規則由 view_herdr.test.js 檢查"
     assert all(part.strip().startswith(".fx-on ") for r in rules for part in r.split(",")), rules
     assert "transition" not in style and "requestAnimationFrame" not in src and "setInterval" not in src
     assert ".flame.f0 { opacity: 1; }" in style, "不動的時候要留一張火焰"
     assert src.count("stopPropagation") == 1, "按開關不得順便打開報表"
 
 
-def test_動畫都踩在四分之一秒的節拍上():
-    """每個動畫的換格時間對齊，整個畫面一秒最多重畫 4 次。"""
+def test_火焰踩在四分之一秒的節拍上():
+    """火焰一秒最多重畫 4 次；人物的節奏照 scene.json 的規格。"""
     src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
     frames = {name: [float(p) for p in re.findall(r"([\d.]+)%", body)]
               for name, body in re.findall(r"@keyframes (camp-[a-z]+) \{(.*?\})\s*\}", src)}
     used = re.findall(r"animation: (camp-[a-z]+) ([\d.]+)s step-end infinite", src)
-    assert {n for n, _ in used} == set(frames) and len(used) >= 3
+    assert {n for n, _ in used} == set(frames) and len(used) == 1
     for name, seconds in used:
         for percent in frames[name]:
             assert (float(seconds) * percent / 100 / .25) % 1 == 0, (name, percent)
@@ -67,7 +67,7 @@ def test_index_jsx_規則():
     assert "scene tone-${tone}" in src, "天色的 class 要有前綴，單用 day 會撞到 7 天長條的 .day"
     assert not re.search(r"https?://", src), "不得有對外連線"
     assert "dangerouslySetInnerHTML" not in src
-    assert re.search(r"export const command = `cat ", src), "widget 只讀 state.json，不執行 collector"
+    assert "export const command = view.COMMAND;" in src
 
 
 def test_沒有_Herdr_時指令照常輸出_state(tmp_path):
@@ -80,12 +80,12 @@ def test_沒有_Herdr_時指令照常輸出_state(tmp_path):
     cache.mkdir(parents=True)
     (cache / "state.json").write_text('{"ok":true}')
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
-    run = lambda: subprocess.run(["/bin/bash", "-c", out], capture_output=True, text=True, env=env, timeout=6)
+    run = lambda: subprocess.run(["/bin/bash", "-c", out], capture_output=True, text=True, env=env, timeout=4)
     r = run()
     assert r.returncode == 0 and r.stdout.startswith('{"ok":true}') and r.stderr == ""
     hc = tmp_path / ".local/bin/hc"
     hc.parent.mkdir(parents=True)
-    for body in ("echo 壞掉 >&2; exit 3", "exec sleep 5", 'echo "{\\"terminals\\":[]}"'):
+    for body in ("echo 壞掉 >&2; exit 3", "exec sleep 30", 'echo "{\\"terminals\\":[]}"'):
         hc.write_text("#!/bin/sh\n" + body + "\n")
         hc.chmod(0o755)
         r = run()
