@@ -8,12 +8,10 @@ export const CARD_HEIGHT = 1011;
 // 桌面位置（px）。Übersicht 不支援滑鼠拖拉，要換位置就改這裡，
 // 例如右下角改成 { bottom: 20, right: 20 }
 export const POSITION = { top: 20, left: 20 };
-export const refreshFrequency = 30000;
+export const refreshFrequency = 2000;
 
-const STATE_PATH = '"$HOME/.cache/claude-usage-widget/state.json"';
-
-// collector 改由 launchd 執行；widget 在這裡只讀 state.json
-export const command = `cat ${STATE_PATH} 2>/dev/null || true`;
+// collector 改由 launchd 執行；widget 在這裡只讀 state.json 與 Herdr 的即時狀態
+export const command = view.COMMAND;
 const OPEN_REPORT = 'open "$HOME/.cache/claude-usage-widget/report.html"';
 
 // 特效（火焰、人物動作）全開或全關；window.localStorage 會記住選擇
@@ -60,21 +58,34 @@ const Glow = ({ camera, level }) => {
   return <div className="glow" style={{ ...boxStyle([x + w / 2 - radius, y + h * 0.86 - radius * 0.7, radius * 2, radius * 1.4]), opacity: level * 0.09 }} />;
 };
 
-const Scene = ({ party, session, tone }) => {
+// 由 id 算出固定的起播位移：同動作的人不整齊劃一，重畫時也不會重新起播
+const phase = (id) => [...String(id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 2000;
+
+const Scene = ({ party, live, session, tone }) => {
   const art = `${ASSETS}/${tone}`;
   const name = view.cameraFor(party.length);
   const camera = scene.cameras[name];
   const level = view.fireLevel(session && session.percent);
-  const members = view.sceneMembers(party, scene);
+  const members = view.sceneMembers(party, scene, live);
   return (
     <div className={`scene tone-${tone}`} title={`營火＝本次 session 剩餘額度，${tone === "day" ? "太陽" : "月亮"}＝這段時間過了多少`}>
       <img className="layer" src={`${art}/sky-${name}.webp`} alt="" />
       <SkyBody tone={tone} camera={camera} elapsed={session && session.elapsed_percent} />
       <img className="layer" src={`${art}/land-${name}.webp`} alt="" />
       <Glow camera={camera} level={level} />
-      {members.map(({ member, box, sprite }) => (
-        <div className={member.state === "active" ? "member busy" : "member"} key={member.id} style={boxStyle(box)}><i /><img src={`${art}/${sprite}`} alt="" /></div>
-      ))}
+      {members.map((placed) => {
+        const { member, job, action, box } = placed;
+        const [x, y, w, h] = placed.art;
+        const frames = Object.values(scene.actions[job]).reduce((sum, list) => sum + list.length, 0);
+        return (
+          <div className="member" key={member.id} style={boxStyle(box)}>
+            <i />
+            <div style={boxStyle([x - box[0], y - box[1], w, h])}>
+              <img className={`act-${job}-${action}`} style={{ width: `${frames * 100}%`, animationDelay: `-${phase(member.id)}ms` }} src={`${art}/${placed.sprite}`} alt="" />
+            </div>
+          </div>
+        );
+      })}
       <Fire camera={camera} level={level} />
     </div>
   );
@@ -96,30 +107,31 @@ const Limits = ({ limits }) => (
   </div>
 );
 
-const Member = ({ member, index, compact }) => {
+const Member = ({ member, index, compact, action }) => {
   const project = member.project || "未知專案";
-  const activity = member.state === "active" ? "使用中" : view.idleText(member.last_active_at, Date.now());
+  const activity = view.activityText(member, action, Date.now());
+  const blocked = action === "blocked";
   const hp = view.hpText(member.hp);
   const host = member.host && <span className="host">{member.host}</span>;
   return (
-    <div className="mem" title={[project, member.host, activity, `HP ${hp}`].filter(Boolean).join("，")}>
+    <div className={blocked ? "mem blocked" : "mem"} title={[project, member.host, activity, `HP ${hp}`].filter(Boolean).join("，")}>
       <img src={`${ASSETS}/head-${view.memberJob(member, index)}.webp`} alt="" />
       <div className="grow">
-        <div className="row"><b className="name">{project}</b>{!compact && host}{compact ? <b>{hp}</b> : <span className="muted">{activity}</span>}</div>
+        <div className="row"><b className="name">{project}</b>{!compact && host}{compact ? <b>{hp}</b> : <span className={blocked ? "need" : "muted"}>{activity}</span>}</div>
         <div className="row hp">{compact ? host : <span className="muted">HP</span>}<Gauge percent={member.hp} level={view.hpLow(member.hp) ? "warning" : "healthy"} />{!compact && <b className="hp-text">{hp}</b>}</div>
       </div>
     </div>
   );
 };
 
-const Party = ({ party, more, known }) => {
+const Party = ({ party, live, more, known }) => {
   const compact = view.partyColumns(party.length) === 2;
   return (
     <div>
       <Heading title="隊伍（HP＝剩餘 context）" note={more > 0 ? `還有 ${more} 位` : ""} />
       <div className={compact ? "party two" : "party"}>
         {party.length === 0 && <p className="hint">{known ? "營地裡還沒有人，開始對話就會有隊員報到" : "尚無隊伍資料"}</p>}
-        {party.map((member, index) => <Member key={member.id} member={member} index={index} compact={compact} />)}
+        {party.map((member, index) => <Member key={member.id} member={member} index={index} compact={compact} action={view.memberAction(member, live)} />)}
       </div>
     </div>
   );
@@ -174,17 +186,18 @@ const EffectsSwitch = ({ on, dispatch }) => {
 };
 
 export const render = ({ output, effects = true }, dispatch) => {
-  const parsed = view.parseState(output);
+  const { state: text, live } = view.splitOutput(output);
+  const parsed = view.parseState(text);
   // 沒有 state 檔也走同一個版面，外框才不會跳
   const state = view.normalizeState(parsed);
   const updated = parsed ? view.freshness(state.generated_at, Date.now()) : { stale: true, text: "尚無資料，collector 執行中…" };
   return (
     <div className={effects ? "camp-card fx-on" : "camp-card"} onClick={() => run(OPEN_REPORT)}>
       <style>{style}</style>
-      <Scene party={state.party} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
+      <Scene party={state.party} live={live} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
       <div className="body">
         <Limits limits={state.limits} />
-        <Party party={state.party} more={state.party_more} known={Boolean(parsed && parsed.party)} />
+        <Party party={state.party} live={live} more={state.party_more} known={Boolean(parsed && parsed.party)} />
         <Cost cost={state.cost} daily={state.daily} />
         <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
         <EffectsSwitch on={effects} dispatch={dispatch} />
@@ -210,15 +223,12 @@ export const style = `
   .tone-midnight .moon { background: radial-gradient(circle at 42% 40%, #dfe6f5 0 45%, #b9c4de 100%); } .tone-day .glow { display: none; }
   .glow { background: radial-gradient(closest-side, #ffb163, rgba(255,140,60,.45) 45%, rgba(255,120,40,0)); }
   .member img, .fire img { left: 0; top: 0; width: 100%; height: 100%; }
+  .member div { overflow: hidden; }
   .member i { left: 16%; top: 90%; width: 68%; height: 10%; background: radial-gradient(closest-side, rgba(8,6,18,.62), rgba(8,6,18,.3) 55%, rgba(8,6,18,0)); }
   .flame { opacity: 0; } .flame.f0 { opacity: 1; }
   .fx-on .flame { animation: camp-flame 1s step-end infinite; } .flame.f0 { animation-delay: -1s; } .flame.f1 { animation-delay: -.75s; } .flame.f2 { animation-delay: -.5s; } .flame.f3 { animation-delay: -.25s; }
   @keyframes camp-flame { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
-  .member img { transform-origin: 50% 96%; }
-  .fx-on .member img { animation: camp-breathe 2s step-end infinite; } .fx-on .member.busy img { animation: camp-busy 1s step-end infinite; }
-  .fx-on .member:nth-of-type(2n) img { animation-delay: -.5s; } .fx-on .member:nth-of-type(3n) img { animation-delay: -1.25s; }
-  @keyframes camp-breathe { 0% { transform: none; } 50% { transform: scale(1.008, .982); } }
-  @keyframes camp-busy { 0% { transform: rotate(-2.2deg); } 25% { transform: translateY(-2.5px); } 50% { transform: rotate(2.2deg); } 75% { transform: translateY(-2.5px); } }
+  ${view.actionCss(scene.actions)}
   @media (prefers-reduced-motion: reduce) { .fx-on .flame, .fx-on .member img { animation: none !important; } }
 
   .camp-card .body { position: relative; height: ${CARD_HEIGHT - 204}px; padding: 14px 18px 0; }
@@ -235,6 +245,7 @@ export const style = `
   .party { height: 204px; } .party.two { display: grid; grid-template-columns: 165px 165px; grid-auto-rows: 48px; gap: 4px 6px; }
   .mem { display: flex; align-items: center; gap: 9px; height: 48px; margin-bottom: 4px !important; padding: 3px 8px; border: 1px solid rgba(201,169,97,.4); background: #171f38; }
   .party.two .mem { gap: 7px; margin: 0 !important; padding: 3px 6px; } .mem > img { flex: none; width: 38px; height: 38px; border-radius: 2px; } .party.two .mem > img { width: 34px; height: 34px; }
+  .mem.blocked { border-color: #d9772f; } .mem .need { font-weight: 700; color: #f0934f; white-space: nowrap; }
   .mem .row.hp { align-items: center; } .mem .hp-text { min-width: 32px; text-align: right; }
   .mem .host { flex: none; max-width: 90px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; line-height: 14px; color: #cfe0f5; background: #2c3f66; border-radius: 2px; } .party.two .host { max-width: 48px; }
 

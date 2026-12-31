@@ -2,6 +2,12 @@
 
 const JOBS = ["scholar", "warrior", "hunter", "cleric", "merchant", "thief", "apothecary", "dancer"];
 const STALE_MS = 5 * 60 * 1000;
+// 順序＝動作長條由左到右的排列
+const ACTIONS = ["rest", "blocked", "working"];
+const HERDR_SEPARATOR = "__HERDR_LIVE__";
+// macOS 沒有 timeout，用 perl 的 alarm 讓卡住的 hc 1 秒後放棄；
+// 外層大括號的轉向是為了連 shell 自己印的 "Alarm clock" 一起丟掉
+const COMMAND = `cat "$HOME/.cache/claude-usage-widget/state.json" 2>/dev/null; printf '\\n%s\\n' ${HERDR_SEPARATOR}; { /usr/bin/perl -e 'alarm 1; exec @ARGV' "$HOME/.local/bin/hc" ls --json; } 2>/dev/null; true`;
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -167,14 +173,81 @@ function memberJob(member, index) {
   return JOBS.includes(member.job) ? member.job : JOBS[index % JOBS.length];
 }
 
-function sceneMembers(party, scene) {
+// 指令輸出分兩段：state.json 與 Herdr。Herdr 那段只留位址與狀態，讀不懂就當沒有
+function splitOutput(output) {
+  const text = typeof output === "string" ? output : "";
+  // 整行比對：JSON 字串裡不會有真的換行，所以內容含同樣字樣也不會切錯
+  const mark = `\n${HERDR_SEPARATOR}\n`;
+  const at = text.indexOf(mark);
+  if (at < 0) return { state: text, live: null };
+  const herdr = parseState(text.slice(at + mark.length));
+  let live = null;
+  if (herdr && Array.isArray(herdr.terminals)) {
+    live = {};
+    for (const t of herdr.terminals) {
+      if (isRecord(t) && typeof t.address === "string") live[t.address] = ACTIONS.includes(t.status) ? t.status : "rest";
+    }
+  }
+  return { state: text.slice(0, at), live };
+}
+
+// 來源優先序：Herdr、state.json 的 status、舊的 state
+function memberAction(member, live) {
+  if (live && Object.prototype.hasOwnProperty.call(live, member.address)) return live[member.address];
+  if (ACTIONS.includes(member.status)) return member.status;
+  return member.state === "active" ? "working" : "rest";
+}
+
+function activityText(member, action, nowMs) {
+  if (action === "working") return "使用中";
+  if (action === "blocked") return "需要你";
+  const idle = idleText(member.last_active_at, nowMs);
+  return idle === "使用中" ? "待命中" : idle;
+}
+
+// 每個動作一段：靜止時停在第一格，.fx-on 底下才逐格換
+function actionCss(actions) {
+  const shift = (frame, total) => `transform: translateX(-${(frame / total * 100).toFixed(4)}%);`;
+  return Object.entries(actions).map(([job, states]) => {
+    const total = ACTIONS.reduce((sum, action) => sum + states[action].length, 0);
+    let first = 0;
+    return ACTIONS.map((action) => {
+      const name = `act-${job}-${action}`;
+      const duration = states[action].reduce((a, b) => a + b, 0);
+      let at = 0;
+      const frames = states[action].map((ms, i) => {
+        const frame = `${(at / duration * 100).toFixed(4)}% { ${shift(first + i, total)} }`;
+        at += ms;
+        return frame;
+      });
+      const css = [
+        `.${name} { ${shift(first, total)} }`,
+        `.fx-on .${name} { animation: ${name} ${duration}ms step-end infinite; }`,
+        `@keyframes ${name} { ${frames.join(" ")} }`,
+      ].join("\n");
+      first += states[action].length;
+      return css;
+    }).join("\n");
+  }).join("\n");
+}
+
+function sceneMembers(party, scene, live) {
   const slots = scene.cameras[cameraFor(party.length)].slots;
   const bottom = (placed) => placed.box[1] + placed.box[3];
-  return party.slice(0, slots.length).map((member, i) => ({
-    member,
-    box: slots[i].box,
-    sprite: `${memberJob(member, i)}-${slots[i].side}.webp`,
-  })).sort((a, b) => bottom(a) - bottom(b)); // 腳越高＝站越後面，先畫才會被前排遮住
+  return party.slice(0, slots.length).map((member, i) => {
+    const { box, side } = slots[i];
+    const [x, y, w, h] = box;
+    const u = w / 2; // 模型的一個單位；動作圖左右 ±1.6、上下 -.18～3.153，比人物框大
+    const job = memberJob(member, i);
+    return {
+      member,
+      job,
+      action: memberAction(member, live),
+      box,
+      art: [x + w / 2 - 1.6 * u, y + h + 0.03 * u - 3.333 * u, 3.2 * u, 3.333 * u],
+      sprite: `${job}-${side}.webp`,
+    };
+  }).sort((a, b) => bottom(a) - bottom(b)); // 腳越高＝站越後面，先畫才會被前排遮住
 }
 
 function durationText(minutes) {
@@ -279,6 +352,12 @@ function freshness(generatedAt, nowMs) {
 }
 
 module.exports = {
+  HERDR_SEPARATOR,
+  COMMAND,
+  splitOutput,
+  memberAction,
+  activityText,
+  actionCss,
   cameraFor,
   fireLevel,
   moonPoint,
