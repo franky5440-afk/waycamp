@@ -340,3 +340,43 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 - **防重疊執行**：desklet 每輪 spawn 不等上一輪，加了 ssh 後重疊機率變高 ⇒ `main()` 先對 `~/.cache/claude-usage-widget/collector.lock` 取非阻塞獨占 `flock`，拿不到就直接結束（回 0、不寫 state）。
 
 契約：`tests/test_peer.py`。
+
+---
+
+## 14. 旅人營地（Mac 版畫面，Frank 2026-12-31 拍板）
+
+### 14.1 state.json 追加欄位（既有欄位不變，Linux desklet 照舊可讀）
+
+- `limits[]` 加三欄：
+  - `kind`：API 原值（`session`、`weekly_*`）。
+  - `elapsed_percent`：這個窗口已過百分比；無從得知為 `null`。
+  - `forecast`：`{"status": "ok"|"early"|"unknown", "percent_at_reset", "early_minutes"}`。用窗口開始至今的平均速度推算；已過不到 5%、沒有重置時間或數字是舊資料時為 `unknown`，不猜。
+- `daily`：固定 7 筆 `{"date","usd"}`，由舊到新，最後一筆是今天。
+- `party`：最多 8 筆 `{"id","project","job","hp","state","last_active_at","host"}`，另有 `party_more`（沒列出的人數）。
+  - 兩小時內有活動的對話都入隊，不足 3 位用最近閒置的補到 3；另一台電腦的對話（§13）也入隊，`host` 為其名稱，本機為 `null` 且優先。
+  - `hp`＝100 − context 百分比；查不到分母為 `null`。
+  - 主對話在等子代理時自己的檔不會更新，所以子代理的活動時間算進主對話。
+  - 職業與站位記在 `party_jobs.json`，同一個對話固定。
+
+### 14.2 畫面
+
+- 外框固定 372×1011，內容變多時由各區塊讓位；人多時換鏡頭（1～3 近、4～5 中、6～8 遠），不放大外框。
+- 營火大小＝本次 session 剩餘額度；月亮位置＝窗口已過時間。
+- 美術檔由 `art/build.sh`（Blender）產生，座標在 `assets/scene.json`；程式只讀產出的檔。
+
+### 14.3 額度 API 暫時失敗
+
+有上次的資料就繼續顯示並附訊息，節流期間訊息持續存在，不做預估。
+
+### 14.4 Haiku 5.5 長輸入價
+
+單次輸入（input＋cache 寫入＋cache 讀取）超過價目表的 `long_over` 時，用量記在「模型名`#long`」並套用該筆價格。逐則回覆判斷，不看加總；畫面併回同一列。
+
+### 14.5 快取與帳本
+
+- `file_offsets.json` 只留本週明細；offset 照留，不造成重讀。
+- 歷史帳本 `schema_version` 升為 **4**。從第 3 版重建時同一天取總量較大的一份，並先備份成 `history.v3.json`。
+
+### 14.6 報表頁「夜晚小鎮」
+
+一扇窗一天、一棟樓一週，共 13 週；亮度依畫面內最高日分級。專案排行只顯示 token 占比：帳本沒有「專案×模型」的分項，算不出金額。頁面自足、不連外，內容沒變就不重寫。

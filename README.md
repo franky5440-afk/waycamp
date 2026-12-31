@@ -74,17 +74,23 @@ python3 -m venv .venv
 ./install-mac.sh
 ```
 
-腳本會在 Übersicht widgets 目錄建立指向本 repo 的 symlink，並註冊 launchd 定時工作。collector 會在背景每 30 秒執行一次，即使螢幕關閉也會照常更新；widget 只讀取 state.json。重新載入 Übersicht 後，點擊 widget 可開啟本機週報。首次更新時 macOS 可能跳出「允許存取鑰匙圈」視窗，請按「永遠允許」。
+![macOS 版：旅人營地（畫面為示範資料）](docs/mac-widget.webp)
+
+腳本會在 Übersicht widgets 目錄建立指向本 repo 的 symlink，並註冊 launchd 定時工作。collector 會在背景每 30 秒執行一次，即使螢幕關閉也會照常更新；widget 只讀取 state.json。重新載入 Übersicht 後，點擊 widget 可開啟本機報表頁。首次更新時 macOS 可能跳出「允許存取鑰匙圈」視窗，請按「永遠允許」。
 
 launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其他 Python 可能缺少 API 所需的 CA 憑證。
 
 - **repo 位置**：launchd 會以你的身分每 30 秒執行 repo 裡的 collector，請把 repo 放在自己的家目錄底下，不要放在 `/tmp`、`/Users/Shared` 這類其他人也能寫入的位置。
 - **移除**：執行 `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`，再刪除 `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` 與 `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink。
 
+- **怎麼看**：營火大小是本次 session 剩餘的額度，月亮位置是這段時間過了多久；一位旅人是一個對話，HP 是剩餘的 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。
+- **報表頁**：一扇窗是一天，一棟樓是一週，燈越亮用得越多；點窗戶看當天各模型的花費估算。
+
+  ![報表頁：夜晚小鎮（畫面為示範資料）](docs/mac-report.webp)
 - **位置**：Übersicht 不支援滑鼠拖拉。要換位置，改 `widget/claude-usage.widget/index.jsx` 最上面的 `POSITION`（預設左上角 `{ top: 20, left: 20 }`，右下角例如 `{ bottom: 20, right: 20 }`），存檔後自動生效。
 - **開機自動啟動**：Übersicht 預設不會隨開機啟動。到「系統設定 → 一般 → 登入項目」把 Übersicht 加進去。
 - **憑證**：macOS 先讀鑰匙圈裡 Claude Code 的登入資訊，讀不到才讀 `~/.claude/.credentials.json`，一樣只讀不寫。
-- **Dispatch 用量**：若有使用 Claude 桌面版的 Dispatch，它的 token 會一併計入成本估算與專案排行（顯示為 `Dispatch`），進行中的對話也會列在 Session Context。這部分讀的是桌面版在本機的內部紀錄檔，格式未公開，桌面版改版後可能暫時讀不到。
+- **Dispatch 用量**：若有使用 Claude 桌面版的 Dispatch，它的 token 會一併計入成本估算與專案排行（顯示為 `Dispatch`），進行中的對話也會列在 Session Context 與隊伍。這部分讀的是桌面版在本機的內部紀錄檔，格式未公開，桌面版改版後可能暫時讀不到。
 
 ### 額度百分比 vs. Session Context 百分比
 

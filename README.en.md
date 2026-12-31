@@ -75,13 +75,19 @@ Requirements: macOS, [Übersicht](https://tracesof.net/uebersicht/) installed, a
 ./install-mac.sh
 ```
 
-The script creates a symlink to this repository in Übersicht's widgets directory and registers a launchd job. The collector runs in the background every 30 seconds and continues updating while the screen is off; the widget only reads `state.json`. Reload Übersicht; clicking the widget opens the local weekly report. On the first update, macOS may show an “Allow access to Keychain” prompt; choose “Always Allow”.
+![macOS version: Traveler's Camp (sample data)](docs/mac-widget.webp)
+
+The script creates a symlink to this repository in Übersicht's widgets directory and registers a launchd job. The collector runs in the background every 30 seconds and continues updating while the screen is off; the widget only reads `state.json`. Reload Übersicht; clicking the widget opens the local report page. On the first update, macOS may show an “Allow access to Keychain” prompt; choose “Always Allow”.
 
 launchd explicitly uses `/usr/bin/python3` for the collector because other Python installations on macOS may lack the CA certificates required by the API.
 
 - **Repository location**: launchd runs the collector from this repository as you every 30 seconds. Keep the repository inside your home directory, not in locations other users can write to such as `/tmp` or `/Users/Shared`.
 - **Uninstall**: run `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`, then delete `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` and the `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink.
 
+- **Reading the scene**: the campfire size is what is left of the current session limit, and the moon shows how much of that window has passed. Each traveler is a conversation; HP is its remaining context. An orange note appears when a limit would run out before it resets at the current pace. The camera zooms out as more conversations join; the widget keeps its size.
+- **Report page**: one window is a day, one building is a week, and brighter means more usage. Click a window for that day's estimated cost by model.
+
+  ![Report page: town at night (sample data)](docs/mac-report.webp)
 - **Position**: Übersicht does not support dragging widgets. Change `POSITION` at the top of `widget/claude-usage.widget/index.jsx` (default top-left `{ top: 20, left: 20 }`; bottom-right would be `{ bottom: 20, right: 20 }`). Saving the file applies it.
 - **Start at login**: Übersicht does not start at login by default. Add it under System Settings → General → Login Items.
 - **Credentials**: on macOS the collector reads Claude Code's login from the Keychain first and falls back to `~/.claude/.credentials.json`. It never writes either.

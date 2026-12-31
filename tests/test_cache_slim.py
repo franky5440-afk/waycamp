@@ -131,7 +131,7 @@ def test_重建用的專案名與掃描同一套(tmp_path):
     proj = tmp_path / "projects" / "-Users-u-Claude-------"
     proj.mkdir(parents=True)
     ts = datetime.now(TW)
-    (proj / "a.jsonl").write_text(json.dumps({"type": "user", "cwd": "/Users/u/Claude/業務自動助理"}) + "\n"
+    (proj / "a.jsonl").write_text(json.dumps({"type": "user", "cwd": "/Users/u/Claude/行銷網站"}) + "\n"
                                   + _line("a", ts), encoding="utf-8")
     history.rebuild(tmp_path / "c", tmp_path / "projects")
     (day,) = history.load(tmp_path / "c")["days"].values()
