@@ -94,14 +94,14 @@ launchd explicitly uses `/usr/bin/python3` for the collector because other Pytho
   ![Report page: town at night (sample data)](docs/mac-report.webp)
 - **Effects switch**: click 「特效：全開／全關」 (effects: on/off) at the bottom left of the card. When on, the campfire burns and the travelers move. When off, the picture is completely still and only the data updates. Nothing moves if the system's Reduce Motion setting is on.
 
-  We measured the cost of the effects on a Mac mini (Apple M6, 12 cores, 16 GB), macOS 27.4, Übersicht 1.6, a 3360×1890 display (2x Retina) at 60 Hz, with 4 travelers on screen. Each figure is the average of three 8-second samples, as a percentage of one core:
+  We measured the cost of the effects on a Mac mini (Apple M6, 12 cores, 16 GB), macOS 27.4, Übersicht 1.6, a 3360×1890 display (2x Retina) at 60 Hz, with 5 travelers on screen. Each figure is the average of three 8-second samples, as a percentage of one core:
 
   | | Widget itself | System drawing (WindowServer, includes other windows) |
   |---|---|---|
-  | On | 4.0% | 18.4% |
-  | Off | 0.8% | 14.3% |
+  | On | 8.2% | 22.2% |
+  | Off | 1.2% | 16.1% |
 
-  So the effects add roughly 7% of one core (about 0.6% of the whole machine). The numbers vary with whatever else is on screen and may be higher on older Macs, which we have not tested. If it is too heavy for yours, switch the effects off and [open an issue](https://github.com/franky5440-afk/waycamp/issues) with your Mac model, macOS version, and approximate CPU usage so we can fix it.
+  So the effects add roughly 13% of one core (about 1.1% of the whole machine). The numbers vary with whatever else is on screen and may be higher on older Macs, which we have not tested. If it is too heavy for yours, switch the effects off and [open an issue](https://github.com/franky5440-afk/waycamp/issues) with your Mac model, macOS version, and approximate CPU usage so we can fix it.
 - **Position**: Übersicht does not support dragging widgets. Change `POSITION` at the top of `widget/claude-usage.widget/index.jsx` (default top-left `{ top: 20, left: 20 }`; bottom-right would be `{ bottom: 20, right: 20 }`). Saving the file applies it.
 - **Start at login**: Übersicht does not start at login by default. Add it under System Settings → General → Login Items.
 - **Credentials**: on macOS the collector reads Claude Code's login from the Keychain first and falls back to `~/.claude/.credentials.json`. It never writes either.
