@@ -94,6 +94,9 @@ def fetch(token, timeout=20):
         raise RuntimeError(f"無法連線到 API: {e.reason}") from e
     except json.JSONDecodeError as e:
         raise RuntimeError(f"API 回應非合法 JSON: {e}") from e
+    except ValueError:
+        # token 含換行等字元時，原始訊息會帶出整個 Authorization header，不能往外傳
+        raise RuntimeError("憑證格式異常或 API 回應無法解讀") from None
 
 
 def _kind_to_label(kind: str) -> str:

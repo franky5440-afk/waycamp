@@ -174,12 +174,16 @@ def build_state(api_result: Optional[Dict[str, Any]], api_error: Optional[str],
 
 
 def _write_json(path: Path, data: Dict[str, Any]) -> None:
-    """原子寫入 JSON，權限設為 0600。"""
+    _write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _write_text(path: Path, text: str) -> None:
+    """原子寫入，權限設為 0600。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(".tmp")
     try:
         with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write(text)
         os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, path)
     except OSError:
@@ -284,9 +288,9 @@ def _write_report(cache_dir: Path, today_entry: Optional[Dict[str, Any]]) -> Non
     page = report.render_html(days, pricing.load_table(), today, ASSETS_DIR)
     path = Path(cache_dir) / "report.html"
     if path.exists() and path.read_text(encoding="utf-8") == page:
+        os.chmod(path, 0o600)  # 舊版寫出的檔是 0644
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(page, encoding="utf-8")
+    _write_text(path, page)
 
 
 def _sync_history(cache_dir: Path, projects_dir: Path,
