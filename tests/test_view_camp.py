@@ -14,7 +14,7 @@ JOBS = "scholar warrior hunter cleric merchant thief apothecary dancer".split()
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="需要 node")
-@pytest.mark.parametrize("name", ["view_camp", "view_herdr"])
+@pytest.mark.parametrize("name", ["view_camp", "view_herdr", "view_tools"])
 def test_view_js_契約(name):
     r = subprocess.run(["node", "--test", str(ROOT / "tests" / f"{name}.test.js")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-4000:]
@@ -103,3 +103,9 @@ def test_沒有_Herdr_時指令照常輸出_state(tmp_path):
         r = run()
         assert r.returncode == 0 and r.stdout.startswith('{"ok":true}') and r.stderr == "", body
     assert '{"terminals":[]}' in r.stdout
+
+
+def test_額度區用_limitRows_分大列與單行():
+    src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
+    for used in ("view.limitRows(", "view.smallNote(", "view.smallTitle("):
+        assert used in src, used

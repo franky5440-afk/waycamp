@@ -24,7 +24,8 @@ def _result(status: str, percent_at_reset=None, early_minutes=None) -> Dict[str,
 
 def _annotate_one(limit: Dict[str, Any], now: datetime, stale: bool) -> Dict[str, Any]:
     out = dict(limit, elapsed_percent=None, forecast=_result("unknown"))
-    window = _window(limit.get("kind"))
+    window = (timedelta(minutes=limit["window_minutes"]) if limit.get("window_minutes")
+              else _window(limit.get("kind")))
     if window is None:
         return out
     try:

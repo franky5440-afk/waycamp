@@ -170,6 +170,7 @@ collector 輸出 `~/.cache/claude-usage-widget/state.json`，schema：
 2. **token 絕不出現在 log、stdout、state.json、錯誤訊息、commit 裡。** 任何一處出現即為缺陷。
 3. `state.json` 權限設 `0600`。
 4. **只打 `api.anthropic.com` 這一個網域**，不得有其他對外連線、不得有遙測。
+   例外（§15）：可以執行使用者已安裝的 `agy` 查詢額度，連線由 `agy` 自己處理；本程式不碰它的憑證。
 5. `.gitignore` 必須擋掉快取與任何 `*.credentials*`。
 
 ---
@@ -397,3 +398,32 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 - 對話編號、工作目錄與 Herdr 的分頁名稱不得寫進 `state.json` 或顯示在畫面上。
 
 契約：`tests/test_herdr_link.py`、`tests/test_peer_party.py`、`tests/view_herdr.test.js`。
+
+## 15. 其他工具的額度（Frank 2026-12-31 選定版面 B）
+
+顯示 Codex 與 Antigravity 的額度。沒裝就沒有那一列，也不報錯。opencode 本機沒有額度資料，不做。
+
+### 15.1 介面
+
+`collector/other_tools.py`：`collect(home, cache_dir, now) -> (rows, errors)`；`AGY_PATHS`（依序找的執行檔路徑）與 `AGY_TIMEOUT`（秒）是模組常數。
+
+`state["tools"]`，順序固定為 codex、antigravity，每筆：
+`{"id","label","percent","severity","window_minutes","resets_at","seen_at","elapsed_percent","forecast"}`
+
+- `percent` 是**已用**百分比（四捨五入到小數一位）。`null`＝沒有可用的數字：`seen_at` 有值代表已過重置時間，`seen_at` 也是 `null` 代表從沒查到過。
+- `seen_at` 是數字產生的時間。超過 15 分鐘的數字不預估。
+- 有多個窗口時取用得最兇的；已過重置時間的不參加比較。
+- 這裡的失敗不影響 `ok`；原始錯誤輸出不得寫進 `errors`。
+
+### 15.2 來源
+
+- Codex：`~/.codex/sessions/**/*.jsonl` 裡 `token_count` 事件的 `rate_limits`。依修改時間從新到舊最多看 10 個檔、每檔只讀尾端 1MB。只有使用 Codex 時才會更新。
+- Antigravity：`agy -p /usage --output-format json`，每 10 分鐘最多一次，失敗也算一次；在快取資料夾裡執行。逾時要把整組行程收掉。沒登入時 `agy` 會開瀏覽器，所以 macOS 上要用 `sandbox-exec` 擋住開啟其他程式（`/usr/bin/open` 與 `lsopen`）。結果存 `tools_cache.json`（0600），只存算好的數字。
+- 兩者都沒有官方格式保證，壞掉時先懷疑格式變了。憑證檔一律不讀。
+
+### 15.3 畫面
+
+有其他工具時，額度區改成兩條大列＋最多三條單行（Claude 的第三條、Codex、Antigravity），區塊總高 168 不變；沒有其他工具時維持原本三條大列。
+單行右側文字依序：已用完 → 會提早用完 → 沒有數字的原因 → 資料時間（超過 15 分鐘）→ 重置時間。完整資訊放 `title`。
+
+契約：`tests/test_other_tools.py`、`tests/view_tools.test.js`。

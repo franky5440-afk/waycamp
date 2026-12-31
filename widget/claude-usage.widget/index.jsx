@@ -92,10 +92,13 @@ const Scene = ({ party, live, session, tone }) => {
   );
 };
 
-const Limits = ({ limits }) => (
-  <div className="limits">
+const Limits = ({ limits, tools }) => {
+  const { large, small } = view.limitRows(limits, tools);
+  const now = Date.now();
+  return (
+  <div className={small.length > 0 ? "limits mixed" : "limits"}>
     {limits.length === 0 && <p className="hint">尚無額度資料</p>}
-    {view.visibleLimits(limits).map((limit, index) => {
+    {large.map((limit, index) => {
       const note = view.limitNote(limit);
       return (
         <div className="limit" key={index}>
@@ -105,8 +108,17 @@ const Limits = ({ limits }) => (
         </div>
       );
     })}
+    {small.map((row, index) => {
+      const note = view.smallNote(row, now);
+      return (
+        <div className="small" key={index} title={view.smallTitle(row, now)}>
+          <span className="name">{row.label || "未知限制"}</span><Gauge percent={row.percent} level={view.limitLevel(row)} tick={row.elapsed_percent} /><b>{view.hpText(row.percent)}</b><span className={note.warn ? "note warn" : "note"}>{note.text}</span>
+        </div>
+      );
+    })}
   </div>
-);
+  );
+};
 
 const Member = ({ member, index, compact, action }) => {
   const project = member.project || "未知專案";
@@ -197,7 +209,7 @@ export const render = ({ output, effects = true }, dispatch) => {
       <style>{style}</style>
       <Scene party={state.party} live={live} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
       <div className="body">
-        <Limits limits={state.limits} />
+        <Limits limits={state.limits} tools={state.tools} />
         <Party party={state.party} live={live} more={state.party_more} known={Boolean(parsed && parsed.party)} />
         <Cost cost={state.cost} daily={state.daily} />
         <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
@@ -242,6 +254,10 @@ export const style = `
   .limits { display: flex; flex-direction: column; justify-content: space-around; height: 168px; } .limit { height: 56px; }
   .limit .row { height: 20px; line-height: 20px; margin-bottom: 3px; } .limit .grow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .limit .big { font-size: 15px; }
   .limit .note { height: 16px; margin-top: 2px; line-height: 16px; font-size: 11px; color: #b8ad93; white-space: nowrap; } .limit .note.warn { font-size: 12px; font-weight: 600; color: #f0934f; }
+
+  .limits.mixed { justify-content: flex-start; } .mixed .limit { height: 54px; }
+  .small { display: flex; align-items: center; gap: 8px; height: 20px; } .small .name { flex: 0 0 72px; } .small b { width: 34px; text-align: right; }
+  .small .note { flex: 0 0 104px; font-size: 11px; text-align: right; color: #b8ad93; white-space: nowrap; } .small .note.warn { font-weight: 600; color: #f0934f; }
 
   .party { height: 204px; } .party.two { display: grid; grid-template-columns: 165px 165px; grid-auto-rows: 48px; gap: 4px 6px; }
   .mem { display: flex; align-items: center; gap: 9px; height: 48px; margin-bottom: 4px !important; padding: 3px 8px; border: 1px solid rgba(201,169,97,.4); background: #171f38; }

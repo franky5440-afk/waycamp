@@ -64,6 +64,7 @@ function normalizeState(input) {
     limits: Array.isArray(source.limits) ? source.limits.filter(isRecord) : [],
     projects: Array.isArray(source.projects) ? source.projects.filter(isRecord) : [],
     sessions: Array.isArray(source.sessions) ? source.sessions.slice() : [],
+    tools: Array.isArray(source.tools) ? source.tools.filter(isRecord) : [],
     daily: Array.isArray(source.daily) ? source.daily.filter(isRecord) : [],
     party: Array.isArray(source.party) ? source.party.filter(isRecord).slice(0, 8) : [],
     party_more: isNumber(source.party_more) && source.party_more > 0 ? source.party_more : 0,
@@ -302,6 +303,49 @@ function visibleLimits(limits) {
   return limits.filter((limit, i) => i === 0 || top.includes(limit));
 }
 
+// 有其他工具時：Claude 前兩條畫大列，其餘跟其他工具各縮成一行
+function limitRows(limits, tools) {
+  const rows = visibleLimits(limits);
+  if (tools.length === 0) return { large: rows, small: [] };
+  return { large: rows.slice(0, 2), small: rows.slice(2).concat(tools).slice(0, 3) };
+}
+
+const OLD_NUMBER_MS = 15 * 60 * 1000;
+const DAY_NAMES = { "-1": "昨天", 0: "今天", 1: "明天", 2: "後天" };
+
+// 一律用台灣時間，跟電腦時區無關
+function clockText(value, nowMs) {
+  const ms = typeof value === "string" ? Date.parse(value) : NaN;
+  if (Number.isNaN(ms)) return "";
+  const at = new Date(ms + 8 * 3600000);
+  const days = Math.floor(at.getTime() / 86400000) - Math.floor((nowMs + 8 * 3600000) / 86400000);
+  return `${DAY_NAMES[days] || `${at.getUTCMonth() + 1}/${at.getUTCDate()}`} ${at.toISOString().slice(11, 16)}`;
+}
+
+function resetClock(row, nowMs) {
+  const at = clockText(row.resets_at, nowMs);
+  return at && `${at} 重置`;
+}
+
+function seenClock(row, nowMs) {
+  const at = nowMs - Date.parse(row.seen_at) > OLD_NUMBER_MS ? clockText(row.seen_at, nowMs) : "";
+  return at && `${at} 的數字`;
+}
+
+function smallNote(row, nowMs) {
+  const note = limitNote(row);
+  if (note.warn) return isNumber(row.percent) && row.percent >= 100 ? note : { text: "⚠ 會提早用完", warn: true };
+  if (!isNumber(row.percent)) return { text: row.seen_at ? "已重置" : "查不到", warn: false };
+  return { text: seenClock(row, nowMs) || resetClock(row, nowMs), warn: false };
+}
+
+function smallTitle(row, nowMs) {
+  const minutes = row.window_minutes;
+  return [row.label, isNumber(row.percent) ? `已用 ${hpText(row.percent)}` : smallNote(row, nowMs).text,
+    isNumber(minutes) && `額度週期 ${durationText(minutes)}`, resetClock(row, nowMs), seenClock(row, nowMs), limitNote(row).text,
+  ].filter(Boolean).join("，");
+}
+
 function topModels(models) {
   if (models.length <= 3) return models;
   const rest = models.slice(2);
@@ -374,6 +418,9 @@ module.exports = {
   resetText,
   sessionLimit,
   visibleLimits,
+  limitRows,
+  smallNote,
+  smallTitle,
   topModels,
   formatUsdShort,
   hpText,

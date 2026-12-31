@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from collector import usage_api, transcript_scan, pricing, history, session_context, peer
-from collector import daily, forecast, herdr, party, report
+from collector import daily, forecast, herdr, other_tools, party, report
 
 STATE_DIR = Path.home() / ".cache" / "claude-usage-widget"
 STATE_FILE = STATE_DIR / "state.json"
@@ -48,6 +48,7 @@ def _default_state() -> Dict[str, Any]:
         "daily": [],
         "party": [],
         "party_more": 0,
+        "tools": [],
         "totals": {
             "today_tokens": 0,
             "today_by_model": {},
@@ -71,7 +72,8 @@ def build_state(api_result: Optional[Dict[str, Any]], api_error: Optional[str],
                 now: Optional[datetime] = None,
                 days: Optional[Dict[str, Any]] = None,
                 party: Optional[List[Dict[str, Any]]] = None,
-                party_more: int = 0) -> Dict[str, Any]:
+                party_more: int = 0,
+                tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """產生符合 SPEC §4.1 的 state dict。
 
     ⚠️ 任何一邊失敗，其餘欄位仍須存在（可為空陣列 / null），
@@ -166,6 +168,7 @@ def build_state(api_result: Optional[Dict[str, Any]], api_error: Optional[str],
     state["peer"] = peer
     state["party"] = list(party) if party is not None else []
     state["party_more"] = party_more
+    state["tools"] = list(tools) if tools is not None else []
 
     state["errors"] = errors
     state["generated_at"] = _now_iso()
@@ -414,9 +417,16 @@ def main() -> int:
     except Exception as e:
         extra_errors.append(f"隊伍計算失敗: {e}")
 
+    tools: List[Dict[str, Any]] = []
+    try:
+        tools, tool_errors = other_tools.collect(home=Path.home(), cache_dir=cache_dir, now=now)
+        extra_errors.extend(tool_errors)
+    except Exception as e:
+        extra_errors.append(f"其他工具的額度讀取失敗: {e}")
+
     state = build_state(api_result, api_error, scan_result, scan_error,
                         sessions=sessions, peer=peer_state, now=now, days=days,
-                        party=members, party_more=party_more)
+                        party=members, party_more=party_more, tools=tools)
     state["errors"].extend(extra_errors)
     write_state(state)
 

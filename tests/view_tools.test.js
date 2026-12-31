@@ -1,0 +1,79 @@
+"use strict";
+// 其他工具的額度列（SPEC §15.3）。由 tests/test_view_camp.py 用 node --test 執行。
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const view = require(path.join(__dirname, "..", "widget", "claude-usage.widget", "lib", "view.js"));
+
+const claude = (n) => ["本次 session", "本週全部模型", "Fable", "別的"].slice(0, n).map((label, i) => ({ label, kind: i ? "weekly_x" : "session", percent: 10 * i }));
+const tool = (id) => ({ id, label: id, percent: 50 });
+const names = (rows) => rows.map((r) => r.label);
+
+test("有其他工具：前兩條大、其餘單行，最多三行", () => {
+  const { large, small } = view.limitRows(claude(3), [tool("codex"), tool("antigravity")]);
+  assert.deepEqual(names(large), ["本次 session", "本週全部模型"]);
+  assert.deepEqual(names(small), ["Fable", "codex", "antigravity"]);
+  assert.deepEqual(names(view.limitRows(claude(2), [tool("codex")]).small), ["codex"]);
+  assert.equal(view.limitRows(claude(4), [tool("codex"), tool("antigravity"), tool("x")]).small.length, 3);
+  assert.deepEqual(view.limitRows([], [tool("codex")]), { large: [], small: [tool("codex")] });
+});
+
+test("沒有其他工具時跟原本一模一樣", () => {
+  for (let n = 0; n <= 4; n++) assert.deepEqual(view.limitRows(claude(n), []), { large: view.visibleLimits(claude(n)), small: [] });
+});
+
+const NOW = Date.parse("2026-12-31T16:00:00+08:00");
+const row = (o) => ({ label: "x", percent: 50, resets_at: "2027-01-01T11:27:10+08:00", seen_at: "2026-12-31T15:59:00+08:00", ...o });
+const note = (o) => view.smallNote(row(o), NOW);
+
+test("單行右側文字：重置時間", () => {
+  const at = (resets_at) => note({ resets_at }).text;
+  assert.equal(at("2026-12-31T23:59:59+08:00"), "今天 23:59 重置");
+  assert.equal(at("2027-01-01T00:00:00+08:00"), "明天 00:00 重置");
+  assert.equal(at("2027-01-02T01:00:00+08:00"), "後天 01:00 重置");
+  assert.equal(at("2027-01-03T09:05:00+08:00"), "1/3 09:05 重置");
+  assert.equal(at("2026-12-31T17:00:00Z"), "明天 01:00 重置");
+  assert.equal(note({}).warn, false);
+});
+
+test("數字超過 15 分鐘就改標資料時間；Claude 的額度沒有 seen_at，照常顯示重置", () => {
+  assert.equal(note({ seen_at: "2026-12-31T15:45:00+08:00" }).text, "明天 11:27 重置");
+  assert.equal(note({ seen_at: "2026-12-31T15:44:59+08:00" }).text, "今天 15:44 的數字");
+  assert.equal(note({ seen_at: "2026-12-30T22:28:56+08:00" }).text, "昨天 22:28 的數字");
+  assert.equal(note({ seen_at: "2026-12-29T22:28:56+08:00" }).text, "12/29 22:28 的數字");
+  assert.equal(note({ seen_at: undefined }).text, "明天 11:27 重置");
+});
+
+test("沒有數字時講原因", () => {
+  assert.equal(note({ percent: null, resets_at: null }).text, "已重置");
+  assert.equal(note({ percent: null, resets_at: null, seen_at: null }).text, "查不到");
+});
+
+test("用完或會提早用完要警告，比資料時間優先", () => {
+  const old = "2026-12-30T22:28:56+08:00";
+  assert.deepEqual(note({ percent: 100, seen_at: old }), { text: "⚠ 額度已用完", warn: true });
+  const early = { status: "early", percent_at_reset: null, early_minutes: 57 };
+  assert.deepEqual(note({ forecast: early }), { text: "⚠ 會提早用完", warn: true });
+});
+
+test("時間壞掉不出現 NaN", () => {
+  for (const bad of ["", "亂寫", null, 5, undefined]) {
+    assert.equal(note({ resets_at: bad }).text, "");
+    assert.doesNotMatch(note({ seen_at: bad }).text, /NaN|undefined/);
+  }
+});
+
+test("滑鼠移上去看得到完整資訊", () => {
+  const t = view.smallTitle(row({ label: "Codex", percent: 95, window_minutes: 43200, seen_at: "2026-12-30T22:28:56+08:00" }), NOW);
+  for (const part of ["Codex", "已用 95%", "30 天", "明天 11:27 重置", "昨天 22:28 的數字"]) assert.ok(t.includes(part), part);
+  const fable = view.smallTitle({ label: "Fable", percent: 17, resets_at: "2027-01-02T01:00:00+08:00", forecast: { status: "ok", percent_at_reset: 21.1, early_minutes: null } }, NOW);
+  assert.ok(fable.includes("重置前約用到 21%"), "單行放不下的預估放這裡");
+  assert.doesNotMatch(fable, /undefined|null|NaN/);
+  assert.ok(view.smallTitle(row({ window_minutes: 300 }), NOW).includes("5 小時"));
+});
+
+test("舊 state 沒有 tools，壞的也濾掉", () => {
+  assert.deepEqual(view.normalizeState({ ok: true }).tools, []);
+  assert.deepEqual(view.normalizeState({ tools: "x" }).tools, []);
+  assert.deepEqual(view.normalizeState({ tools: [null, 3, tool("codex")] }).tools, [tool("codex")]);
+});
