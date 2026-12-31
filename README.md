@@ -87,6 +87,16 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
 - **報表頁**：一扇窗是一天，一棟樓是一週，燈越亮用得越多；點窗戶看當天各模型的花費估算。
 
   ![報表頁：夜晚小鎮（畫面為示範資料）](docs/mac-report.webp)
+- **特效開關**：按卡片左下角的「特效：全開／全關」。全開時營火會燒、旅人會動（使用中的動作比較大）；全關時畫面完全靜止，只有資料照常更新。系統開了「減少動態效果」時一律不動。
+
+  特效的負擔是在這個環境量的：Mac mini（Apple M6，12 核、16GB）、macOS 27.4、Übersicht 1.6、螢幕 3360×1890（Retina 2 倍）60Hz、畫面上 4 位旅人。各量 3 次、每次 8 秒取平均，單位是「一顆核心的百分比」：
+
+  | | widget 本身 | 系統畫面（WindowServer，含其他視窗） |
+  |---|---|---|
+  | 全開 | 4.0% | 18.4% |
+  | 全關 | 0.8% | 14.3% |
+
+  也就是特效大約多用一顆核心的 7%（整台約 0.6%）。數字會隨當時開的視窗浮動，舊機器上可能更高，我們沒有實測過。如果覺得負擔太大，請先切到「全關」，並[開 issue](https://github.com/franky5440-afk/claude_usage_widget/issues) 告訴我們機型、macOS 版本和大概的 CPU 用量，我們會再修正。
 - **位置**：Übersicht 不支援滑鼠拖拉。要換位置，改 `widget/claude-usage.widget/index.jsx` 最上面的 `POSITION`（預設左上角 `{ top: 20, left: 20 }`，右下角例如 `{ bottom: 20, right: 20 }`），存檔後自動生效。
 - **開機自動啟動**：Übersicht 預設不會隨開機啟動。到「系統設定 → 一般 → 登入項目」把 Übersicht 加進去。
 - **憑證**：macOS 先讀鑰匙圈裡 Claude Code 的登入資訊，讀不到才讀 `~/.claude/.credentials.json`，一樣只讀不寫。
