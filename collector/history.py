@@ -4,7 +4,7 @@
 解法是搭跨日快取作廢的便車——丟掉今日累計之前先寫進這本帳本，一天一筆。
 
 帳本檔：cache_dir/history.json，格式：
-  {"schema_version": 2, "days": {date_str: {"by_model": {...}, "projects": {...}}}}
+  {"schema_version": 4, "days": {date_str: {"by_model": {...}, "projects": {...}}}}
 
 規則：
 - record_day 是覆蓋不是累加（collector 每 60 秒跑一次，同一天會記很多次）。
@@ -19,13 +19,14 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
-from collector import transcript_scan
+from collector import pricing, transcript_scan
 
 TW = timezone(timedelta(hours=8))
 
 HISTORY_FILE = "history.json"
 BROKEN_FILE = "history.json.broken"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+V3_BACKUP_FILE = "history.v3.json"
 
 _USAGE_KEYS = ("input_tokens", "output_tokens",
                "cache_creation_input_tokens", "cache_creation_1h_input_tokens",
@@ -78,7 +79,8 @@ def record_day(cache_dir, date_str: str, by_model: Dict[str, Dict[str, int]],
             raise ValueError(f"專案 {name} 的 token 數不是整數，拒絕寫入")
 
     days[date_str] = {"by_model": cleaned_models, "projects": cleaned_projects}
-    _atomic_write(path, {"schema_version": SCHEMA_VERSION, "days": days})
+    # 沿用帳本原本的版本：跨日歸檔會比升版重建先跑，這裡蓋成新版就再也不會重建
+    _atomic_write(path, {"schema_version": store["schema_version"], "days": days})
 
 
 def _empty_store() -> Dict[str, Any]:
@@ -134,8 +136,6 @@ def weekly_report(cache_dir) -> List[Dict[str, Any]]:
            "by_model": {...}, "days": [...]}
     金額走 pricing.estimate_cost，與今日成本同一套算法。
     """
-    from collector import pricing
-
     days = load(cache_dir)["days"]
     weeks: Dict[str, Dict[str, Any]] = {}
     for date_str in sorted(days):
@@ -207,6 +207,29 @@ def _file_records(path: Path):
     return list(messages.values()) + anonymous
 
 
+def _backup_v3(cache_dir) -> None:
+    """覆寫第 3 版帳本前留一份原檔；已有備份就不動，免得被改過的內容蓋掉。"""
+    backup = Path(cache_dir) / V3_BACKUP_FILE
+    if backup.exists():
+        return
+    raw = _history_path(cache_dir).read_bytes()
+    tmp_path = backup.with_suffix(".tmp")
+    try:
+        with open(tmp_path, "wb") as f:
+            os.chmod(tmp_path, 0o600)
+            f.write(raw)
+        os.replace(tmp_path, backup)
+    except OSError:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _day_tokens(entry) -> int:
+    by_model = (entry or {}).get("by_model") or {}
+    return sum(sum(_clean_usage(usage).values()) for usage in by_model.values())
+
+
 def rebuild(cache_dir, projects_dir, dispatch_dir=None) -> Dict[str, int]:
     """一次性全量掃描，把過去每一天補進帳本（只跑一次，不違反 SPEC §3）。
 
@@ -216,6 +239,7 @@ def rebuild(cache_dir, projects_dir, dispatch_dir=None) -> Dict[str, int]:
     projects_dir = Path(projects_dir)
     per_day_by_model: Dict[str, Dict[str, Dict[str, int]]] = {}
     per_day_projects: Dict[str, Dict[str, int]] = {}
+    price_table = pricing.load_table()
 
     source_files = []
     if projects_dir.exists():
@@ -224,7 +248,7 @@ def rebuild(cache_dir, projects_dir, dispatch_dir=None) -> Dict[str, int]:
                 continue
             if not (proj_dir.name.startswith("-home-") or proj_dir.name.startswith("-Users-")):
                 continue
-            project_name = transcript_scan._decode_project_name(proj_dir.name)
+            project_name = transcript_scan.project_name(proj_dir)
             source_files.extend((path, project_name) for path in proj_dir.rglob("*.jsonl"))
 
     if dispatch_dir is not None and Path(dispatch_dir).exists():
@@ -244,6 +268,7 @@ def rebuild(cache_dir, projects_dir, dispatch_dir=None) -> Dict[str, int]:
             except (ValueError, AttributeError):
                 continue
             counts = record["usage"]
+            model = pricing.usage_key(model, counts, price_table)
             day_models = per_day_by_model.setdefault(day_str, {})
             bucket = day_models.setdefault(model, {k: 0 for k in _USAGE_KEYS})
             for k in _USAGE_KEYS:
@@ -252,16 +277,26 @@ def rebuild(cache_dir, projects_dir, dispatch_dir=None) -> Dict[str, int]:
             day_projects = per_day_projects.setdefault(day_str, {})
             day_projects[project_name] = day_projects.get(project_name, 0) + tokens
 
+    store = load(cache_dir)
+    from_v3 = store["schema_version"] == 3
+    if from_v3:
+        _backup_v3(cache_dir)
+    days = store["days"]
+
     result = {}
     for day_str in sorted(per_day_by_model):
-        record_day(cache_dir, day_str,
-                   per_day_by_model[day_str],
-                   project_tokens=per_day_projects.get(day_str, {}))
-        result[day_str] = sum(sum(u.values())
-                              for u in per_day_by_model[day_str].values())
-    # 一天都沒補到也要把帳本寫成現行版本，否則舊版／不存在的帳本會讓每一輪都重跑全量補建
+        entry = {"by_model": per_day_by_model[day_str],
+                 "projects": per_day_projects.get(day_str, {})}
+        result[day_str] = _day_tokens(entry)
+        # 逐字稿可能已刪掉一部分，不能把歷史數字改小。只限第 3 版：
+        # 更舊的版本有重複計算，數字大反而是錯的
+        if from_v3 and _day_tokens(days.get(day_str)) > result[day_str]:
+            continue
+        days[day_str] = entry
+    # 整本一次寫入，中斷時舊帳本原封不動、下一輪重來；一天都沒補到也要寫成現行版本，
+    # 否則舊版／不存在的帳本會讓每一輪都重跑全量補建
     _atomic_write(_history_path(cache_dir),
-                  {"schema_version": SCHEMA_VERSION, "days": load(cache_dir)["days"]})
+                  {"schema_version": SCHEMA_VERSION, "days": days})
     return result
 
 

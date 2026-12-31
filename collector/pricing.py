@@ -22,6 +22,20 @@ def load_table(path=None):
         return {"version": "unknown", "models": {}}
 
 
+def usage_key(model: str, usage: Dict[str, int], table: Dict[str, Any]) -> str:
+    """單則回覆該用哪一筆價目：單次輸入超過該模型的 long_over 就回傳「模型名#long」。
+
+    分級是看單次請求的大小，所以只能拿單則回覆的用量來問，不能拿加總後的數字。
+    """
+    limit = (table.get("models", {}).get(model) or {}).get("long_over")
+    if not limit:
+        return model
+    prompt = sum(usage.get(key, 0) for key in (
+        "input_tokens", "cache_creation_input_tokens",
+        "cache_creation_1h_input_tokens", "cache_read_input_tokens"))
+    return f"{model}#long" if prompt > limit else model
+
+
 def estimate_cost_by_model(by_model: Dict[str, Dict[str, int]],
                            table: Dict[str, Any]) -> Tuple[Dict[str, float], List[str]]:
     """回傳 (每個模型的美金金額 dict, 錯誤訊息清單)。
