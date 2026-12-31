@@ -78,7 +78,7 @@ python3 -m venv .venv
 
 ![macOS 版：Waycamp 旅人營地（畫面為示範資料）](docs/mac-widget.webp)
 
-腳本會在 Übersicht widgets 目錄建立指向本 repo 的 symlink，並註冊 launchd 定時工作。collector 會在背景每 30 秒執行一次，即使螢幕關閉也會照常更新；widget 只讀取 state.json。重新載入 Übersicht 後，點擊 widget 可開啟本機報表頁。首次更新時 macOS 可能跳出「允許存取鑰匙圈」視窗，請按「永遠允許」。
+腳本會在 Übersicht widgets 目錄建立指向本 repo 的 symlink，並註冊 launchd 定時工作。collector 會在背景每 30 秒執行一次，即使螢幕關閉也會照常更新；widget 只讀取 state.json（有裝 Herdr 時另外讀它的即時狀態，見下方）。重新載入 Übersicht 後，點擊 widget 可開啟本機報表頁。首次更新時 macOS 可能跳出「允許存取鑰匙圈」視窗，請按「永遠允許」。
 
 launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其他 Python 可能缺少 API 所需的 CA 憑證。
 
@@ -86,10 +86,12 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
 - **移除**：執行 `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`，再刪除 `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` 與 `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink。
 
 - **怎麼看**：營火大小是本次 session 剩餘的額度，月亮（白天是太陽）的位置是這段時間過了多久；一位旅人是一個對話，HP 是剩餘的 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。天色跟著電腦時間走：白天、黃昏、晚上，半夜城鎮會熄燈。
+- **旅人的動作**：作業中會揮武器或做職業動作，等你回應時會舉手（隊伍列顯示「需要你」），待機時只有微動。
+- **搭配 Herdr（選用）**：如果有用 [Herdr](https://github.com/franky5440-afk/herdr-traveler) 的旅人卡片，兩邊同一個對話會是同一個職業、做同一種動作，約 2 秒更新一次。沒有 Herdr 也能完整使用，只是不會舉手，因為目前只有 Herdr 會告訴我們「正在等你回應」。
 - **報表頁**：一扇窗是一天，一棟樓是一週，燈越亮用得越多；點窗戶看當天各模型的花費估算。
 
   ![報表頁：夜晚小鎮（畫面為示範資料）](docs/mac-report.webp)
-- **特效開關**：按卡片左下角的「特效：全開／全關」。全開時營火會燒、旅人會動（使用中的動作比較大）；全關時畫面完全靜止，只有資料照常更新。系統開了「減少動態效果」時一律不動。
+- **特效開關**：按卡片左下角的「特效：全開／全關」。全開時營火會燒、旅人會動；全關時畫面完全靜止，只有資料照常更新。系統開了「減少動態效果」時一律不動。
 
   特效的負擔是在這個環境量的：Mac mini（Apple M6，12 核、16GB）、macOS 27.4、Übersicht 1.6、螢幕 3360×1890（Retina 2 倍）60Hz、畫面上 4 位旅人。各量 3 次、每次 8 秒取平均，單位是「一顆核心的百分比」：
 

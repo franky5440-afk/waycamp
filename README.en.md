@@ -79,7 +79,7 @@ Requirements: macOS, [Übersicht](https://tracesof.net/uebersicht/) installed, a
 
 ![macOS version: Waycamp (sample data)](docs/mac-widget.webp)
 
-The script creates a symlink to this repository in Übersicht's widgets directory and registers a launchd job. The collector runs in the background every 30 seconds and continues updating while the screen is off; the widget only reads `state.json`. Reload Übersicht; clicking the widget opens the local report page. On the first update, macOS may show an “Allow access to Keychain” prompt; choose “Always Allow”.
+The script creates a symlink to this repository in Übersicht's widgets directory and registers a launchd job. The collector runs in the background every 30 seconds and continues updating while the screen is off; the widget only reads `state.json` (plus Herdr's live status if you have it, see below). Reload Übersicht; clicking the widget opens the local report page. On the first update, macOS may show an “Allow access to Keychain” prompt; choose “Always Allow”.
 
 launchd explicitly uses `/usr/bin/python3` for the collector because other Python installations on macOS may lack the CA certificates required by the API.
 
@@ -87,10 +87,12 @@ launchd explicitly uses `/usr/bin/python3` for the collector because other Pytho
 - **Uninstall**: run `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`, then delete `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` and the `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink.
 
 - **Reading the scene**: the campfire size is what is left of the current session limit, and the moon (the sun by day) shows how much of that window has passed. Each traveler is a conversation; HP is its remaining context. An orange note appears when a limit would run out before it resets at the current pace. The camera zooms out as more conversations join; the widget keeps its size. The sky follows your clock: day, dusk, night, and midnight, when the town turns its lights off.
+- **What the travelers do**: they swing their weapon or do their trade while working, raise a hand when a conversation is waiting for you (the party list shows 「需要你」, "needs you"), and barely move when idle.
+- **With Herdr (optional)**: if you use the [Herdr traveler cards](https://github.com/franky5440-afk/herdr-traveler), the same conversation has the same job and the same kind of action in both places, updated about every 2 seconds. Everything else works without Herdr; travelers just won't raise a hand, because only Herdr currently tells us that a conversation is waiting for you.
 - **Report page**: one window is a day, one building is a week, and brighter means more usage. Click a window for that day's estimated cost by model.
 
   ![Report page: town at night (sample data)](docs/mac-report.webp)
-- **Effects switch**: click 「特效：全開／全關」 (effects: on/off) at the bottom left of the card. When on, the campfire burns and the travelers move (active ones move more). When off, the picture is completely still and only the data updates. Nothing moves if the system's Reduce Motion setting is on.
+- **Effects switch**: click 「特效：全開／全關」 (effects: on/off) at the bottom left of the card. When on, the campfire burns and the travelers move. When off, the picture is completely still and only the data updates. Nothing moves if the system's Reduce Motion setting is on.
 
   We measured the cost of the effects on a Mac mini (Apple M6, 12 cores, 16 GB), macOS 27.4, Übersicht 1.6, a 3360×1890 display (2x Retina) at 60 Hz, with 4 travelers on screen. Each figure is the average of three 8-second samples, as a percentage of one core:
 
