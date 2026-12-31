@@ -120,6 +120,30 @@ function moonPoint(path, elapsedPercent) {
   return [0, 1].map((axis) => path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (at - i));
 }
 
+// 特效開關：記在瀏覽器儲存區，讀不到就當作全開
+const EFFECTS_KEY = "claude-usage-widget.effects";
+
+function loadEffects(storage) {
+  try {
+    return storage.getItem(EFFECTS_KEY) !== "off";
+  } catch (error) {
+    return true;
+  }
+}
+
+function saveEffects(storage, on) {
+  try {
+    storage.setItem(EFFECTS_KEY, on ? "on" : "off");
+  } catch (error) {
+    // 存不了只是下次開機會回到全開，不影響這次切換
+  }
+}
+
+function nextState(event, previous) {
+  if (event.type === "SET_EFFECTS") return { ...previous, effects: event.effects };
+  return { ...previous, output: event.output };
+}
+
 // 天色跟著電腦的時鐘走：白天、黃昏、晚上、半夜（城鎮熄燈）
 function toneFor(date) {
   const hour = date.getHours();
@@ -259,6 +283,9 @@ module.exports = {
   fireLevel,
   moonPoint,
   toneFor,
+  loadEffects,
+  saveEffects,
+  nextState,
   skyBody,
   memberJob,
   sceneMembers,

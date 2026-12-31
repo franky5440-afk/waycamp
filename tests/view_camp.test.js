@@ -41,6 +41,28 @@ test("第 i 位隊員站第 i 個位子", () => {
   }
 });
 
+test("特效開關：預設全開，按了會記住，讀寫失敗也不能壞", () => {
+  const box = {};
+  const storage = { getItem: (k) => (k in box ? box[k] : null), setItem: (k, v) => { box[k] = v; } };
+  assert.equal(view.loadEffects(storage), true);
+  view.saveEffects(storage, false);
+  assert.equal(view.loadEffects(storage), false);
+  view.saveEffects(storage, true);
+  assert.equal(view.loadEffects(storage), true);
+  const broken = { getItem() { throw new Error("x"); }, setItem() { throw new Error("x"); } };
+  assert.equal(view.loadEffects(broken), true);
+  view.saveEffects(broken, false);
+  assert.equal(view.loadEffects(undefined), true);
+});
+
+test("切換特效不丟資料，更新資料不動特效", () => {
+  const before = { output: "舊", effects: true };
+  const off = view.nextState({ type: "SET_EFFECTS", effects: false }, before);
+  assert.deepEqual(off, { output: "舊", effects: false });
+  assert.deepEqual(view.nextState({ type: "UB/COMMAND_RAN", output: "新" }, off), { output: "新", effects: false });
+  assert.equal(before.effects, true);
+});
+
 test("依真實時間換四種天色", () => {
   const at = (h, m = 0) => view.toneFor(new Date(2026, 11, 31, h, m));
   assert.deepEqual([at(6), at(12), at(16, 59)], ["day", "day", "day"]);

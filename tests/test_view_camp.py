@@ -31,6 +31,32 @@ def test_美術檔齊全且不超過_3MB():
     assert len(town["weeks"]) == 13 and all(len(w) == 7 for w in town["weeks"])
 
 
+def test_特效全關時完全不動():
+    """動畫會吃 CPU：每一條都只能掛在 .fx-on 底下，關掉才會真的停。"""
+    src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
+    style = src[src.index("export const style"):]
+    rules = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{[^{}]*animation(?:-name)?:(?! none)", style)]
+    assert len(rules) >= 3, "火焰、使用中的人物、閒置的人物都要會動"
+    assert all(part.strip().startswith(".fx-on ") for r in rules for part in r.split(",")), rules
+    assert "transition" not in style and "requestAnimationFrame" not in src and "setInterval" not in src
+    assert ".flame.f0 { opacity: 1; }" in style, "不動的時候要留一張火焰"
+    assert src.count("stopPropagation") == 1, "按開關不得順便打開報表"
+
+
+def test_動畫都踩在四分之一秒的節拍上():
+    """每個動畫的換格時間對齊，整個畫面一秒最多重畫 4 次。"""
+    src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
+    frames = {name: [float(p) for p in re.findall(r"([\d.]+)%", body)]
+              for name, body in re.findall(r"@keyframes (camp-[a-z]+) \{(.*?\})\s*\}", src)}
+    used = re.findall(r"animation: (camp-[a-z]+) ([\d.]+)s step-end infinite", src)
+    assert {n for n, _ in used} == set(frames) and len(used) >= 3
+    for name, seconds in used:
+        for percent in frames[name]:
+            assert (float(seconds) * percent / 100 / .25) % 1 == 0, (name, percent)
+    delays = [float(d) for d in re.findall(r"animation-delay: (-?[\d.]+)s", src)]
+    assert all((d / .25) % 1 == 0 for d in delays)
+
+
 def test_index_jsx_規則():
     src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
     assert re.search(r"export const CARD_HEIGHT = \d+;", src), "外框高度要是一個固定常數"

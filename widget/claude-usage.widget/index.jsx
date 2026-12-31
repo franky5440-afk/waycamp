@@ -16,6 +16,11 @@ const STATE_PATH = '"$HOME/.cache/claude-usage-widget/state.json"';
 export const command = `cat ${STATE_PATH} 2>/dev/null || true`;
 const OPEN_REPORT = 'open "$HOME/.cache/claude-usage-widget/report.html"';
 
+// 特效（火焰、人物動作）全開或全關；window.localStorage 會記住選擇
+const storage = () => { try { return window.localStorage; } catch (error) { return undefined; } };
+export const initialState = { output: "", effects: view.loadEffects(storage()) };
+export const updateState = view.nextState;
+
 const ASSETS = "claude-usage.widget/assets";
 const MODEL_COLORS = ["#7fa6d9", "#d9772f", "#9bbf7a"];
 const OTHER_COLOR = "#a99bc4";
@@ -68,7 +73,7 @@ const Scene = ({ party, session, tone }) => {
       <img className="layer" src={`${art}/land-${name}.webp`} alt="" />
       <Glow camera={camera} level={level} />
       {members.map(({ member, box, sprite }) => (
-        <div className="member" key={member.id} style={boxStyle(box)}><i /><img src={`${art}/${sprite}`} alt="" /></div>
+        <div className={member.state === "active" ? "member busy" : "member"} key={member.id} style={boxStyle(box)}><i /><img src={`${art}/${sprite}`} alt="" /></div>
       ))}
       <Fire camera={camera} level={level} />
     </div>
@@ -159,13 +164,22 @@ const Quests = ({ projects, errors, known }) => (
   </div>
 );
 
-export const render = ({ output }) => {
+const EffectsSwitch = ({ on, dispatch }) => {
+  const toggle = (event) => {
+    event.stopPropagation(); // 不要順便打開報表
+    view.saveEffects(storage(), !on);
+    dispatch({ type: "SET_EFFECTS", effects: !on });
+  };
+  return <button type="button" className="fx" aria-pressed={on} onClick={toggle} title={on ? "按一下關掉所有動畫，比較省電" : "按一下讓火焰和旅人動起來"}>特效：{on ? "全開" : "全關"}</button>;
+};
+
+export const render = ({ output, effects = true }, dispatch) => {
   const parsed = view.parseState(output);
   // 沒有 state 檔也走同一個版面，外框才不會跳
   const state = view.normalizeState(parsed);
   const updated = parsed ? view.freshness(state.generated_at, Date.now()) : { stale: true, text: "尚無資料，collector 執行中…" };
   return (
-    <div className="camp-card" onClick={() => run(OPEN_REPORT)}>
+    <div className={effects ? "camp-card fx-on" : "camp-card"} onClick={() => run(OPEN_REPORT)}>
       <style>{style}</style>
       <Scene party={state.party} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
       <div className="body">
@@ -173,6 +187,7 @@ export const render = ({ output }) => {
         <Party party={state.party} more={state.party_more} known={Boolean(parsed && parsed.party)} />
         <Cost cost={state.cost} daily={state.daily} />
         <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
+        <EffectsSwitch on={effects} dispatch={dispatch} />
         <div className={updated.stale ? "updated stale" : "updated"}>{updated.text}</div>
       </div>
     </div>
@@ -196,9 +211,15 @@ export const style = `
   .glow { background: radial-gradient(closest-side, #ffb163, rgba(255,140,60,.45) 45%, rgba(255,120,40,0)); }
   .member img, .fire img { left: 0; top: 0; width: 100%; height: 100%; }
   .member i { left: 16%; top: 90%; width: 68%; height: 10%; background: radial-gradient(closest-side, rgba(8,6,18,.62), rgba(8,6,18,.3) 55%, rgba(8,6,18,0)); }
-  .flame { opacity: 0; animation: camp-flame 1s step-end infinite; } .flame.f0 { animation-delay: -1s; } .flame.f1 { animation-delay: -.75s; } .flame.f2 { animation-delay: -.5s; } .flame.f3 { animation-delay: -.25s; }
+  .flame { opacity: 0; } .flame.f0 { opacity: 1; }
+  .fx-on .flame { animation: camp-flame 1s step-end infinite; } .flame.f0 { animation-delay: -1s; } .flame.f1 { animation-delay: -.75s; } .flame.f2 { animation-delay: -.5s; } .flame.f3 { animation-delay: -.25s; }
   @keyframes camp-flame { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .flame { animation: none; } .flame.f0 { opacity: 1; } }
+  .member img { transform-origin: 50% 96%; }
+  .fx-on .member img { animation: camp-breathe 2s step-end infinite; } .fx-on .member.busy img { animation: camp-busy 1s step-end infinite; }
+  .fx-on .member:nth-of-type(2n) img { animation-delay: -.5s; } .fx-on .member:nth-of-type(3n) img { animation-delay: -1.25s; }
+  @keyframes camp-breathe { 0% { transform: none; } 50% { transform: scale(1.008, .982); } }
+  @keyframes camp-busy { 0% { transform: rotate(-2.2deg); } 25% { transform: translateY(-2.5px); } 50% { transform: rotate(2.2deg); } 75% { transform: translateY(-2.5px); } }
+  @media (prefers-reduced-motion: reduce) { .fx-on .flame, .fx-on .member img { animation: none !important; } }
 
   .camp-card .body { position: relative; height: ${CARD_HEIGHT - 204}px; padding: 14px 18px 0; }
   .camp-card h4 { display: flex; align-items: baseline; justify-content: space-between; height: 36px; padding-top: 13px; font-size: 13px; line-height: 19px; font-weight: 600; color: #e3c67e; }
@@ -225,6 +246,8 @@ export const style = `
 
   .quests { height: 100px; } .quest { align-items: center !important; height: 20px; } .quest .name { flex: 0 0 84px; } .quest b { width: 34px; text-align: right; }
   .errors { display: -webkit-box; height: 36px; margin-top: 2px !important; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 11px; color: #ff9d8a; }
-  .updated { position: absolute; left: 18px; right: 18px; bottom: 7px; height: 18px; font-size: 11px; text-align: right; color: #b8ad93; }
+  .fx { position: absolute; left: 18px; bottom: 7px; height: 18px; padding: 0 6px; border: 1px solid rgba(201,169,97,.4); border-radius: 2px; background: #171f38; color: #e8dcc0; font: 11px/16px -apple-system, "PingFang TC", sans-serif; cursor: pointer; }
+  .fx:hover { border-color: #c9a961; } .fx:focus-visible { outline: 2px solid #c9a961; }
+  .updated { position: absolute; left: 96px; right: 18px; bottom: 7px; height: 18px; font-size: 11px; text-align: right; color: #b8ad93; }
   .updated.stale { padding: 0 6px; text-align: center; font-weight: 600; color: #0e1426; background: #f0934f; }
 `;
