@@ -27,6 +27,8 @@ TW = timezone(timedelta(hours=8))
 # 效能硬約束（SPEC §10.3）：只讀檔頭與檔尾各這麼多，不要整檔讀進記憶體
 HEAD_BYTES = 256 * 1024
 TAIL_BYTES = 256 * 1024
+# 檔尾被大圖塞滿、找不到用量時，最多往前找這麼多
+MAX_TAIL_BYTES = 16 * 1024 * 1024
 
 
 def context_tokens(usage: Dict[str, Any]) -> int:
@@ -40,8 +42,8 @@ def context_tokens(usage: Dict[str, Any]) -> int:
             + (usage.get("cache_creation_input_tokens") or 0))
 
 
-def _read_relevant_lines(path: Path) -> List[str]:
-    """只讀檔頭與檔尾各數百 KB，回傳解開的文字行（照檔內順序）。
+def _read_relevant_lines(path: Path) -> Tuple[List[str], List[str]]:
+    """只讀檔頭與檔尾各數百 KB，回傳（檔頭各行, 檔尾各行）；小檔整份算檔尾。
 
     中間沒讀到的部分直接跳過；頭尾交界處切半的行會丟掉，不拿半行去解析。
     """
@@ -49,7 +51,7 @@ def _read_relevant_lines(path: Path) -> List[str]:
         size = os.fstat(f.fileno()).st_size
         if size <= HEAD_BYTES + TAIL_BYTES:
             # 小檔：一次讀完（本來就不大，不算全量掃描）
-            text = f.read()
+            head, tail = b"", f.read()
         else:
             head = f.read(HEAD_BYTES)
             # 頭部多補到行尾，避免最後一行是半行
@@ -60,8 +62,43 @@ def _read_relevant_lines(path: Path) -> List[str]:
             nl = tail.find(b"\n")
             if nl != -1:
                 tail = tail[nl + 1:]
-            text = head + tail
-    return text.decode("utf-8", errors="replace").splitlines()
+    return (head.decode("utf-8", errors="replace").splitlines(),
+            tail.decode("utf-8", errors="replace").splitlines())
+
+
+def _main_usage(obj: Dict[str, Any], dispatch: bool) -> Optional[Dict[str, Any]]:
+    """一筆紀錄若是主線的 assistant 回覆就回傳 usage，否則 None。"""
+    # CLI 子代理與 Dispatch tool call 都不混進主線 context。
+    if (obj.get("type") != "assistant" or obj.get("isSidechain")
+            or (dispatch and obj.get("parent_tool_use_id") is not None)):
+        return None
+    message = obj.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    return usage if isinstance(usage, dict) else None
+
+
+def _find_usage_backwards(path: Path, dispatch: bool) -> Optional[Dict[str, Any]]:
+    """檔尾沒有主線用量時往前找最後一則。只在這種情況才呼叫，每次把範圍放大四倍。"""
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        window = TAIL_BYTES
+        while window < min(size, MAX_TAIL_BYTES):
+            window = min(window * 4, size, MAX_TAIL_BYTES)
+            f.seek(size - window)
+            lines = f.read(window).split(b"\n")
+            if window < size:
+                lines = lines[1:]  # 開頭的半行
+            for raw in reversed(lines):
+                if b'"usage"' not in raw:
+                    continue
+                try:
+                    obj = json.loads(raw.decode("utf-8", errors="replace"))
+                except (ValueError, RecursionError):
+                    continue
+                usage = _main_usage(obj, dispatch) if isinstance(obj, dict) else None
+                if usage is not None:
+                    return usage
+    return None
 
 
 def _model_from_record(obj: Dict[str, Any], dispatch: bool) -> Optional[str]:
@@ -137,7 +174,8 @@ def _scan_session_file(path: Path, dispatch: bool = False) -> Tuple[Optional[Dic
     last_usage: Optional[Dict[str, Any]] = None
     model_id: Optional[str] = None
     sdk_session = False
-    for line in _read_relevant_lines(path):
+    head, tail = _read_relevant_lines(path)
+    for index, line in enumerate(head + tail):
         line = line.strip()
         if not line:
             continue
@@ -150,22 +188,16 @@ def _scan_session_file(path: Path, dispatch: bool = False) -> Tuple[Optional[Dic
         if (not dispatch and isinstance(obj.get("entrypoint"), str)
                 and obj["entrypoint"].startswith("sdk-")):
             sdk_session = True
-        record_type = obj.get("type")
-        if record_type == "assistant":
-            # CLI 子代理與 Dispatch tool call 都不混進主線 context。
-            if (dispatch and obj.get("parent_tool_use_id") is not None) or obj.get("isSidechain"):
-                continue
-            message = obj.get("message")
-            if not isinstance(message, dict):
-                continue
-            usage = message.get("usage")
-            if not isinstance(usage, dict):
-                continue
-            last_usage = usage
+        if obj.get("type") == "assistant":
+            # 檔頭那段是很久以前的用量，不能當成現在的
+            if index >= len(head):
+                last_usage = _main_usage(obj, dispatch) or last_usage
         else:
             mid = _model_from_record(obj, dispatch)
             if mid is not None:
                 model_id = mid
+    if last_usage is None:
+        last_usage = _find_usage_backwards(path, dispatch)
     if model_id is None:
         # 頭尾都沒有才補掃中間；頭尾有就以頭尾為準（檔尾最新，中間不得蓋掉）
         model_id = _scan_middle_for_model(path, dispatch)
