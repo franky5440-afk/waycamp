@@ -41,6 +41,27 @@ test("第 i 位隊員站第 i 個位子", () => {
   }
 });
 
+test("依真實時間換四種天色", () => {
+  const at = (h, m = 0) => view.toneFor(new Date(2026, 11, 31, h, m));
+  assert.deepEqual([at(6), at(12), at(16, 59)], ["day", "day", "day"]);
+  assert.deepEqual([at(17), at(18, 59)], ["dusk", "dusk"]);
+  assert.deepEqual([at(19), at(23, 59)], ["night", "night"]);
+  assert.deepEqual([at(0), at(5, 59)], ["midnight", "midnight"]);
+});
+
+test("白天一定有太陽，月亮不知道位置就不畫", () => {
+  const camera = scene.cameras.near;
+  const box = (tone, elapsed) => view.skyBody(tone, camera, elapsed);
+  assert.equal(box("night", null), null);
+  assert.deepEqual(box("day", null), box("day", 50));
+  assert.ok(box("day", 50).size > box("night", 50).size * 1.5, "大太陽");
+  assert.notDeepEqual(box("day", 10).point, box("day", 90).point);
+  for (const c of Object.values(scene.cameras)) {
+    const top = view.skyBody("day", c, 50);
+    assert.ok(top.point[1] - top.size / 2 >= 0, "太陽不得被畫面上緣切掉");
+  }
+});
+
 test("不認得的職業不得拿來組檔名", () => {
   const bad = [{ ...party(1)[0], job: "../../x" }, party(2)[1]];
   const out = view.sceneMembers(bad, scene);

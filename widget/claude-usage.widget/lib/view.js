@@ -120,6 +120,24 @@ function moonPoint(path, elapsedPercent) {
   return [0, 1].map((axis) => path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (at - i));
 }
 
+// 天色跟著電腦的時鐘走：白天、黃昏、晚上、半夜（城鎮熄燈）
+function toneFor(date) {
+  const hour = date.getHours();
+  if (hour < 6) return "midnight";
+  if (hour < 17) return "day";
+  return hour < 19 ? "dusk" : "night";
+}
+
+// 白天是太陽、其他時段是月亮，都用位置表示這段時間過了多少。
+// 不知道過了多少時月亮不畫，太陽則停在正中央：大白天沒有太陽很怪
+function skyBody(tone, camera, elapsedPercent) {
+  const sun = tone === "day";
+  const point = moonPoint(camera.moon.path, sun && !isNumber(elapsedPercent) ? 50 : elapsedPercent);
+  if (!point) return null;
+  const size = camera.moon.size * (sun ? 1.8 : 1);
+  return { kind: sun ? "sun" : "moon", size, point };
+}
+
 // 職業會拿來組檔名，不在名單內的一律換成該位子的預設職業
 function memberJob(member, index) {
   return JOBS.includes(member.job) ? member.job : JOBS[index % JOBS.length];
@@ -240,6 +258,8 @@ module.exports = {
   cameraFor,
   fireLevel,
   moonPoint,
+  toneFor,
+  skyBody,
   memberJob,
   sceneMembers,
   forecastText,

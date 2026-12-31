@@ -83,7 +83,7 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
 - **repo 位置**：launchd 會以你的身分每 30 秒執行 repo 裡的 collector，請把 repo 放在自己的家目錄底下，不要放在 `/tmp`、`/Users/Shared` 這類其他人也能寫入的位置。
 - **移除**：執行 `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`，再刪除 `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` 與 `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink。
 
-- **怎麼看**：營火大小是本次 session 剩餘的額度，月亮位置是這段時間過了多久；一位旅人是一個對話，HP 是剩餘的 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。
+- **怎麼看**：營火大小是本次 session 剩餘的額度，月亮（白天是太陽）的位置是這段時間過了多久；一位旅人是一個對話，HP 是剩餘的 context。照目前速度會提早用完時，額度列會出現橘色提醒。同時進行的對話變多時鏡頭會拉遠，外框大小不變。天色跟著電腦時間走：白天、黃昏、晚上，半夜城鎮會熄燈。
 - **報表頁**：一扇窗是一天，一棟樓是一週，燈越亮用得越多；點窗戶看當天各模型的花費估算。
 
   ![報表頁：夜晚小鎮（畫面為示範資料）](docs/mac-report.webp)

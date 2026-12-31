@@ -32,11 +32,11 @@ const Gauge = ({ percent, level, tick }) => (
 
 const Heading = ({ title, note }) => <h4><span>{title}</span><small>{note}</small></h4>;
 
-const Moon = ({ camera, elapsed }) => {
-  const point = view.moonPoint(camera.moon.path, elapsed);
-  if (!point) return null;
-  const size = camera.moon.size;
-  return <div className="moon" style={boxStyle([point[0] - size / 2, point[1] - size / 2, size, size])} />;
+const SkyBody = ({ tone, camera, elapsed }) => {
+  const body = view.skyBody(tone, camera, elapsed);
+  if (!body) return null;
+  const { kind, size, point } = body;
+  return <div className={kind} style={boxStyle([point[0] - size / 2, point[1] - size / 2, size, size])} />;
 };
 
 const Fire = ({ camera, level }) => {
@@ -55,19 +55,20 @@ const Glow = ({ camera, level }) => {
   return <div className="glow" style={{ ...boxStyle([x + w / 2 - radius, y + h * 0.86 - radius * 0.7, radius * 2, radius * 1.4]), opacity: level * 0.09 }} />;
 };
 
-const Scene = ({ party, session }) => {
+const Scene = ({ party, session, tone }) => {
+  const art = `${ASSETS}/${tone}`;
   const name = view.cameraFor(party.length);
   const camera = scene.cameras[name];
   const level = view.fireLevel(session && session.percent);
   const members = view.sceneMembers(party, scene);
   return (
-    <div className="scene" title="營火＝本次 session 剩餘額度，月亮＝這段時間過了多少">
-      <img className="layer" src={`${ASSETS}/sky-${name}.webp`} alt="" />
-      <Moon camera={camera} elapsed={session && session.elapsed_percent} />
-      <img className="layer" src={`${ASSETS}/land-${name}.webp`} alt="" />
+    <div className={`scene tone-${tone}`} title={`營火＝本次 session 剩餘額度，${tone === "day" ? "太陽" : "月亮"}＝這段時間過了多少`}>
+      <img className="layer" src={`${art}/sky-${name}.webp`} alt="" />
+      <SkyBody tone={tone} camera={camera} elapsed={session && session.elapsed_percent} />
+      <img className="layer" src={`${art}/land-${name}.webp`} alt="" />
       <Glow camera={camera} level={level} />
       {members.map(({ member, box, sprite }) => (
-        <div className="member" key={member.id} style={boxStyle(box)}><i /><img src={`${ASSETS}/${sprite}`} alt="" /></div>
+        <div className="member" key={member.id} style={boxStyle(box)}><i /><img src={`${art}/${sprite}`} alt="" /></div>
       ))}
       <Fire camera={camera} level={level} />
     </div>
@@ -166,7 +167,7 @@ export const render = ({ output }) => {
   return (
     <div className="camp-card" onClick={() => run(OPEN_REPORT)}>
       <style>{style}</style>
-      <Scene party={state.party} session={view.sessionLimit(state.limits)} />
+      <Scene party={state.party} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
       <div className="body">
         <Limits limits={state.limits} />
         <Party party={state.party} more={state.party_more} known={Boolean(parsed && parsed.party)} />
@@ -190,6 +191,8 @@ export const style = `
   .scene { position: relative; width: 372px; height: 204px; overflow: hidden; background: #241f4a; }
   .scene > *, .fire img, .member > * { position: absolute; } .scene .layer { left: 0; top: 0; width: 372px; height: 204px; }
   .moon { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #f8f4e4 0 45%, #e6dfc8 100%); }
+  .sun { border-radius: 50%; background: radial-gradient(circle, #fffdf0 0 38%, #ffe9a0 70%, #ffd35e 100%); box-shadow: 0 0 26px 10px rgba(255,226,130,.65), 0 0 70px 30px rgba(255,236,170,.35); }
+  .tone-midnight .moon { background: radial-gradient(circle at 42% 40%, #dfe6f5 0 45%, #b9c4de 100%); } .tone-day .glow { display: none; }
   .glow { background: radial-gradient(closest-side, #ffb163, rgba(255,140,60,.45) 45%, rgba(255,120,40,0)); }
   .member img, .fire img { left: 0; top: 0; width: 100%; height: 100%; }
   .member i { left: 16%; top: 90%; width: 68%; height: 10%; background: radial-gradient(closest-side, rgba(8,6,18,.62), rgba(8,6,18,.3) 55%, rgba(8,6,18,0)); }

@@ -1,14 +1,26 @@
 """旅人營地與夜晚小鎮的美術圖層（原創場景，全部由程式建模，沒有外部素材）。
 
 用法：art/build.sh（會平行跑四個部分、裁切、轉 webp、寫 scene.json）
-單獨跑：Blender -b --factory-startup -P art/render_assets.py -- <輸出資料夾> <bg|fire|people|town>
+單獨跑：Blender -b --factory-startup -P art/render_assets.py -- <輸出資料夾> <bg|fire|people|town> [day|dusk|night|midnight]
 """
 import json, math, random, sys
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-OUT, PART = sys.argv[sys.argv.index("--") + 1:]
+OUT, PART, *_tone = sys.argv[sys.argv.index("--") + 1:]
+TONE = _tone[0] if _tone else "dusk"
+# 四種天色。sky 由地平線到天頂；key/fill/rim/back 是各盞燈的倍率（黃昏＝1）；window＝城鎮窗戶（顏色, 亮度）
+T = {
+    "day": dict(sky=["#d3f0fb","#8fd6f7","#45b0f0","#1c86dd","#0d62c0"], stars=0, cloud=("#ffffff",.95), hills=("#5f9fb8","#3f8a63"), world=("#a9cdf2",.5),
+                key=("#fff0d0",3.0), fill=(.2,.3), back=3.6, front="#ffeecb", fire=.35, tent=0, window=("#50627f",.05)),
+    "dusk": dict(sky=["#f0a35c","#c96f5e","#84497a","#3c3170","#161a45"], stars=3, cloud=("#9a5c7c",.35), hills=("#5a3f70","#352d5c"), world=("#59609c",.42),
+                 key=("#8fa6ff",1.1), fill=(1,1), back=1, fire=1, tent=1, window=("#ffc061",5)),
+    "night": dict(sky=["#40549a","#2f4084","#1f2c66","#131b48","#090e2a"], stars=4, cloud=("#39457a",.3), hills=("#2a3566","#1b234c"), world=("#3f52a0",.34),
+                  key=("#8fb0ff",1.0), fill=(.6,.7), back=.45, fire=1, tent=1, window=("#ffc061",5)),
+    "midnight": dict(sky=["#1d2a5c","#16204a","#0f1739","#090f28","#050817"], stars=7, cloud=("#1a2348",.25), hills=("#141c40","#0d132e"), world=("#4058a8",.42),
+                     key=("#8fabff",1.0), fill=(.35,.5), back=.35, front="#8098e0", fire=1, tent=0, window=("#141a30",.05)),
+}[TONE if PART != "town" else "dusk"]
 random.seed(11)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene; mats = {}
@@ -70,17 +82,18 @@ def mark(name):
 # 天空
 bpy.ops.mesh.primitive_plane_add(size=1,location=(0,95,18 if PART!="town" else 8),rotation=(math.pi/2,0,0)); o=bpy.context.object; o.scale=(170,62,1)
 m=bpy.data.materials.new("sky"); t=nodes(m); n=t.nodes; n.clear(); c=n.new("ShaderNodeTexCoord"); s=n.new("ShaderNodeSeparateXYZ"); r=n.new("ShaderNodeValToRGB"); e=n.new("ShaderNodeEmission"); q=n.new("ShaderNodeOutputMaterial")
-for i,(p,h) in enumerate([(.24,"#f0a35c"),(.31,"#c96f5e"),(.40,"#84497a"),(.53,"#3c3170"),(.74,"#161a45")]):
+for i,(p,h) in enumerate(zip((.24,.31,.40,.53,.74),T["sky"])):
     el=r.color_ramp.elements[i] if i<2 else r.color_ramp.elements.new(p); el.position=p; el.color=lin(h)
 t.links.new(c.outputs["Generated"],s.inputs[0]); t.links.new(s.outputs["Y"],r.inputs[0]); t.links.new(r.outputs[0],e.inputs[0]); t.links.new(e.outputs[0],q.inputs[0]); o.data.materials.append(m)
 for i in range(110):
-    x,z=random.uniform(-44,44),random.uniform(6,18); ball(random.choice([.035,.05,.09]),(x,90,z),mat("#fff3d6",1,3))
+    x,z=random.uniform(-44,44),random.uniform(6,18); q=random.choice([.035,.05,.09])
+    if T["stars"]: ball(q,(x,90,z),mat("#fff3d6",1,T["stars"]))
 if PART!="town":
     # 雲、山
     for x,z,w in [(-26,9.5,9),(20,11,11),(34,8,7),(-8,7.4,6)]:
-        for k in range(5): ball(1,(x+(k-2)*w*.32,80+k*.3,z+random.uniform(-.2,.2)),mat("#9a5c7c",1,.35),(w*.3,1,.42+.2*(k==2)))
+        for k in range(5): ball(1,(x+(k-2)*w*.32,80+k*.3,z+random.uniform(-.2,.2)),mat(T["cloud"][0],1,T["cloud"][1]),(w*.3,1,.42+.2*(k==2)))
 mark("sky")
-for y,h,cc,seed in [(74,9,"#5a3f70",1),(56,6,"#352d5c",5)]:
+for y,h,cc,seed in [(74,9,T["hills"][0],1),(56,6,T["hills"][1],5)]:
     random.seed(seed); v=[];f=[];N=60
     for i in range(N+1):
         x=-60+120*i/N; z=h*(.45+.3*math.sin(i*.33+seed)+.2*math.sin(i*.81)+.12*random.random()); v+=[(x,0,-3),(x,0,z)]
@@ -132,7 +145,7 @@ if PART!="town":
         x,y=random.choice([-1,1])*random.uniform(6.6,9),random.uniform(-3,3); cc=random.choice(["#e9d8f2","#f3c76a","#d9839a"])
         limb((x,y,0),(x,y,.3),.012,.01,G[1]); ball(.055,(x,y,.32),mat(cc,.7),(1,1,.6))
     # 小鎮
-    W=mat("#ffc061",1,5)
+    W=mat(T["window"][0],.3 if TONE in ("day","midnight") else 1,T["window"][1])
     def house(x,y,w,h,wall,rf,tower=False):
         box((w,w*.9,h),(x,y,h/2),wall,bevel=.04); a=w*.62
         if tower: cone(a*1.15,0,w*1.5,(x,y,h+w*.75),rf,(0,0,math.pi/4),4,smooth=False)
@@ -152,9 +165,9 @@ if PART!="town":
     # 帳篷
     cur=None; tx,ty=-5.4,4.6; cl=mat("#a8875f",.95); a,b,h=1.35,1.2,2.1
     mesh([(-a,-b,0),(0,-b,h),(0,b,h),(-a,b,0),(a,-b,0),(a,b,0)],[(0,1,2,3),(1,4,5,2),(3,2,5)],cl,(tx,ty,0),(0,0,.35))
-    mesh([(-a*.95,-b+.12,0),(a*.95,-b+.12,0),(0,-b+.12,h*.95)],[(0,1,2)],mat("#e79a4a",1,.9),(tx,ty,0),(0,0,.35))
+    mesh([(-a*.95,-b+.12,0),(a*.95,-b+.12,0),(0,-b+.12,h*.95)],[(0,1,2)],mat("#e79a4a" if T["tent"] else "#6e5236",1,.9*T["tent"]),(tx,ty,0),(0,0,.35))
     mesh([(-a,-b-.01,0),(-.28,-b-.01,0),(0,-b-.01,h)],[(0,1,2)],mat("#c2a074",.95),(tx,ty,0),(0,0,.35)); mesh([(.28,-b-.01,0),(a,-b-.01,0),(0,-b-.01,h)],[(0,1,2)],mat("#c2a074",.95),(tx,ty,0),(0,0,.35))
-    light("POINT",(tx+.2,ty-1.6,.8),25,"#ffb060",.4)
+    if T["tent"]: light("POINT",(tx+.2,ty-1.6,.8),25,"#ffb060",.4)
     # 營火：火焰高度＝剩餘額度
     fx,fy=-.35,-.1
     mark("ground")
@@ -178,7 +191,7 @@ if PART!="town":
         F=[mat("#f03a06",1,1.45),mat("#ff8412",1,1.5),mat("#ffcf4a",1,1.7)]
         for dx,dy,w,h,m in ((0,.06,.36,1,0),(-.24,.04,.2,.66,0),(.25,.02,.2,.58,0),(.02,-.14,.25,.72,1),(-.02,-.3,.15,.42,2)): flame(fx+dx,fy+dy,w,H*h,F[m],ph)
         for k in range(int(6+18*left)): ball(rnd.uniform(.014,.028),(fx+rnd.uniform(-.85,.85),fy+rnd.uniform(-.4,.4),H+rnd.uniform(-.2,1.9)),mat("#ffb347",1,6))
-    light("POINT",(fx,fy-.25,1.2),460,"#ff9a4a",.35)
+    light("POINT",(fx,fy-.25,1.2),460*T["fire"],"#ff9a4a",.35)
     for x,y,r in[(-7.6,-1.2,.35),(7.0,-1.2,-.35)]:
         limb((x-.6*math.cos(r),y-.6*math.sin(r),.2),(x+.6*math.cos(r),y+.6*math.sin(r),.2),.2,.19,noisy("#5b3b28","#7a5236",6))
         for sg in(-1,1): ball(.17,(x+sg*.6*math.cos(r),y+sg*.6*math.sin(r),.2),"#c99b67",(.25,1,1),(0,0,r))
@@ -271,8 +284,8 @@ if PART!="town":
         t.links.new(i.outputs[0],b.inputs["Base Color"]); t.links.new(i.outputs[1],b.inputs["Alpha"]); t.links.new(i.outputs[0],b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value=.32; b.inputs["Roughness"].default_value=1; o.data.materials.append(m)
     mark("ground")
     # 光、鏡頭
-    w=bpy.data.worlds.new("w"); S.world=w; w.use_nodes=True; w.node_tree.nodes["Background"].inputs[0].default_value=lin("#59609c"); w.node_tree.nodes["Background"].inputs[1].default_value=.42
-    light("SUN",(0,0,9),1.1,"#8fa6ff",.1,(math.radians(-52),0,math.radians(28))); light("AREA",(-6,-5,4.5),90,"#c0a8ff",3,(math.radians(52),0,math.radians(-8))); light("AREA",(4.2,-5,4.5),130,"#ffb27a",3,(math.radians(52),0,math.radians(8))); light("SUN",(0,0,9),.75,"#c79ad0",.4,(math.radians(58),0,math.radians(-20)))
+    w=bpy.data.worlds.new("w"); S.world=w; w.use_nodes=True; w.node_tree.nodes["Background"].inputs[0].default_value=lin(T["world"][0]); w.node_tree.nodes["Background"].inputs[1].default_value=T["world"][1]
+    light("SUN",(0,0,9),T["key"][1],T["key"][0],.1,(math.radians(-52),0,math.radians(28))); light("AREA",(-6,-5,4.5),90*T["fill"][0],"#c0a8ff",3,(math.radians(52),0,math.radians(-8))); light("AREA",(4.2,-5,4.5),130*T["fill"][1],"#ffb27a",3,(math.radians(52),0,math.radians(8))); light("SUN",(0,0,9),.75*T["back"],T.get("front","#c79ad0"),.4,(math.radians(58),0,math.radians(-20)))
 
 if PART=="bg":
     info={"size":[PW,PH],"cameras":{}}

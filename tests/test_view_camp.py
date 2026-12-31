@@ -20,11 +20,13 @@ def test_view_js_契約():
 
 def test_美術檔齊全且不超過_3MB():
     a = WIDGET / "assets"
-    names = [f"{layer}-{c}" for layer in ("sky", "land") for c in ("near", "mid", "far")]
+    per_tone = [f"{layer}-{c}" for layer in ("sky", "land") for c in ("near", "mid", "far")]
+    per_tone += [f"{j}-{s}" for j in JOBS for s in "lr"]
+    names = [f"{tone}/{n}" for tone in ("day", "dusk", "night", "midnight") for n in per_tone]
     names += [f"fire-{lv}-{f}" for lv in range(1, 6) for f in range(4)] + ["town"]
-    names += [f"{j}-{s}" for j in JOBS for s in "lr"] + [f"head-{j}" for j in JOBS]
+    names += [f"head-{j}" for j in JOBS]
     assert [n for n in names if not (a / f"{n}.webp").is_file()] == []
-    assert sum(p.stat().st_size for p in a.iterdir()) < 3_000_000
+    assert sum(p.stat().st_size for p in a.rglob("*")) < 3_000_000
     town = json.loads((a / "scene.json").read_text(encoding="utf-8"))["town"]
     assert len(town["weeks"]) == 13 and all(len(w) == 7 for w in town["weeks"])
 
@@ -35,6 +37,7 @@ def test_index_jsx_規則():
     assert "export const WIDTH = 372;" in src
     assert "<>" not in src, "Übersicht 內沒有 React 變數，不能用 <>…</>"
     assert "prefers-reduced-motion" in src
+    assert "scene tone-${tone}" in src, "天色的 class 要有前綴，單用 day 會撞到 7 天長條的 .day"
     assert not re.search(r"https?://", src), "不得有對外連線"
     assert "dangerouslySetInnerHTML" not in src
     assert re.search(r"export const command = `cat ", src), "widget 只讀 state.json，不執行 collector"

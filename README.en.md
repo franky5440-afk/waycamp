@@ -84,7 +84,7 @@ launchd explicitly uses `/usr/bin/python3` for the collector because other Pytho
 - **Repository location**: launchd runs the collector from this repository as you every 30 seconds. Keep the repository inside your home directory, not in locations other users can write to such as `/tmp` or `/Users/Shared`.
 - **Uninstall**: run `launchctl bootout gui/$(id -u)/com.github.franky5440-afk.claude-usage-widget`, then delete `~/Library/LaunchAgents/com.github.franky5440-afk.claude-usage-widget.plist` and the `~/Library/Application Support/Übersicht/widgets/claude-usage.widget` symlink.
 
-- **Reading the scene**: the campfire size is what is left of the current session limit, and the moon shows how much of that window has passed. Each traveler is a conversation; HP is its remaining context. An orange note appears when a limit would run out before it resets at the current pace. The camera zooms out as more conversations join; the widget keeps its size.
+- **Reading the scene**: the campfire size is what is left of the current session limit, and the moon (the sun by day) shows how much of that window has passed. Each traveler is a conversation; HP is its remaining context. An orange note appears when a limit would run out before it resets at the current pace. The camera zooms out as more conversations join; the widget keeps its size. The sky follows your clock: day, dusk, night, and midnight, when the town turns its lights off.
 - **Report page**: one window is a day, one building is a week, and brighter means more usage. Click a window for that day's estimated cost by model.
 
   ![Report page: town at night (sample data)](docs/mac-report.webp)

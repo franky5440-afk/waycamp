@@ -23,20 +23,27 @@ def crop(box, width, height):
     return f"format=rgba,pad=iw+800:ih+800:400:400:color=0x00000000,crop={w}:{h}:{x + 400}:{y + 400},scale={width}:{height}:flags=lanczos"
 
 
-scene = json.loads((tmp / "camp.json").read_text())
-for cam in scene["cameras"]:
-    convert(f"sky-{cam}.png", f"sky-{cam}.webp", "scale=744:408:flags=lanczos")
-    convert(f"land-{cam}.png", f"land-{cam}.webp", BLOOM + "scale=744:408:flags=lanczos")
-fire = json.loads((tmp / "fire-crop.json").read_text())
+TONES = ("day", "dusk", "night", "midnight")
+base = "dusk"  # 座標與天色無關，營火、頭像、小鎮也共用這一套
+scene = json.loads((tmp / base / "camp.json").read_text())
+people = json.loads((tmp / base / "people-crop.json").read_text())
+jobs = sorted(p.stem[:-2] for p in (tmp / base).glob("*-l.png"))
+for tone in TONES:
+    (out / tone).mkdir(parents=True, exist_ok=True)
+    for cam in scene["cameras"]:
+        convert(f"{tone}/sky-{cam}.png", f"{tone}/sky-{cam}.webp", "scale=744:408:flags=lanczos")
+        # 光暈會把白天的亮部整片洗白，只給有燈火的天色用
+        convert(f"{tone}/land-{cam}.png", f"{tone}/land-{cam}.webp",
+                ("" if tone == "day" else BLOOM) + "scale=744:408:flags=lanczos")
+    for job in jobs:
+        for side in "lr":
+            convert(f"{tone}/{job}-{side}.png", f"{tone}/{job}-{side}.webp", crop(people[side], 200, 300))
+for job in jobs:
+    convert(f"{base}/{job}-r.png", f"head-{job}.webp", crop(people["head"], 96, 96))
+fire = json.loads((tmp / base / "fire-crop.json").read_text())
 for level in range(1, 6):
     for frame in range(4):
-        convert(f"fire-{level}-{frame}.png", f"fire-{level}-{frame}.webp", crop(fire, 160, 327))
-people = json.loads((tmp / "people-crop.json").read_text())
-for png in sorted(tmp.glob("*-[lr].png")):
-    side = png.stem[-1]
-    convert(png.name, png.stem + ".webp", crop(people[side], 200, 300))
-    if side == "r":
-        convert(png.name, f"head-{png.stem[:-2]}.webp", crop(people["head"], 96, 96))
-convert("town.png", "town.webp", "scale=2000:840")
-scene["town"] = json.loads((tmp / "town.json").read_text())
+        convert(f"{base}/fire-{level}-{frame}.png", f"fire-{level}-{frame}.webp", crop(fire, 160, 327))
+convert(f"{base}/town.png", "town.webp", "scale=2000:840")
+scene["town"] = json.loads((tmp / base / "town.json").read_text())
 (out / "scene.json").write_text(json.dumps(scene, ensure_ascii=False, separators=(",", ":")) + "\n")
