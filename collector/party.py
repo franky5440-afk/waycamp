@@ -67,6 +67,7 @@ def collect(projects_dir, dispatch_dir=None) -> List[Dict[str, Any]]:
         if row is None:
             continue
         row["id"] = _row_id(path)
+        row["session_id"] = path.stem  # 只拿來跟 Herdr 對照，不寫進任何輸出
         rows.append(row)
     return rows
 
@@ -122,7 +123,8 @@ def _select(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]],
 
 
 def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datetime,
-          memory: Any) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
+          memory: Any, links: Optional[Dict[str, Dict[str, str]]] = None
+          ) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
     """回傳（隊員, 沒列出的人數, 要存起來的記憶）。"""
     memory = memory if isinstance(memory, dict) else {}
     old_order = memory.get("order")
@@ -143,15 +145,27 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
             order.append(newcomers.pop(0))
     order += newcomers
 
-    # 職業：上一輪就在場的人先保住，回鍋的人被占用才換
-    jobs: Dict[str, str] = {}
-    for member in sorted(order, key=lambda i: i not in old_order):
+    links = links or {}
+    addresses = {i: links.get("addresses", {}).get(r.get("session_id")) for i, r in by_id.items()}
+    # 名冊有的照名冊，可以重複
+    named = {i: links["jobs"][a] for i, a in addresses.items() if a in links.get("jobs", {})}
+    borrowed = memory.get("borrowed")
+    borrowed = [i for i in borrowed if isinstance(i, str)] if isinstance(borrowed, list) else []
+
+    # 職業：上一輪就在場的人先保住，回鍋的人被占用才換；
+    # 上一輪借用名冊職業的排在自己分配的後面，名冊消失時才不會擠掉別人
+    jobs: Dict[str, str] = dict(named)
+    own: Dict[str, str] = {}
+    for member in sorted(order, key=lambda i: (i not in old_order, i in borrowed)):
+        if member in named:
+            continue
         job = old_jobs.get(member)
-        if job is None or job in jobs.values():
-            free = [j for j in JOBS if j not in jobs.values()]
+        if job is None or job in own.values():
+            free = [j for j in JOBS if j not in own.values()]
+            unnamed = [j for j in free if j not in named.values()] or free
             # 盡量不拿別人用過的職業，離隊的人回來才接得回去
-            job = next((j for j in free if j not in old_jobs.values()), free[0])
-        jobs[member] = job
+            job = next((j for j in unnamed if j not in old_jobs.values()), unnamed[0])
+        jobs[member] = own[member] = job
 
     members = []
     for member in order:
@@ -164,10 +178,12 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
             "state": "active" if _age(row, now) <= ACTIVE_SECONDS else "idle",
             "last_active_at": row.get("last_active_at"),
             "host": row.get("host"),
+            "address": addresses[member],
+            "status": links.get("status", {}).get(row.get("session_id")),
         })
 
     # 在場的排到最後，超過上限時先忘掉最久沒出現的
     remembered = {k: v for k, v in old_jobs.items() if k not in jobs}
     remembered.update(jobs)
     remembered = dict(list(remembered.items())[-MAX_REMEMBERED:])
-    return members, more, {"order": order, "jobs": remembered}
+    return members, more, {"order": order, "jobs": remembered, "borrowed": list(named)}

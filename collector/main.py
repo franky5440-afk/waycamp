@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from collector import usage_api, transcript_scan, pricing, history, session_context, peer
-from collector import daily, forecast, party, report
+from collector import daily, forecast, herdr, party, report
 
 STATE_DIR = Path.home() / ".cache" / "claude-usage-widget"
 STATE_FILE = STATE_DIR / "state.json"
@@ -207,7 +207,11 @@ def _build_party(projects_dir: Path, peer_state: Optional[Dict[str, Any]],
     except (OSError, ValueError, RecursionError):
         memory = {}  # 沒有或壞掉就重來，頂多職業重新分配
     rows = party.collect(projects_dir, DISPATCH_DIR)
-    members, more, memory = party.build(rows, peer_state, now, memory)
+    try:
+        links = herdr.load()
+    except Exception:
+        links = None  # Herdr 只是錦上添花，壞掉就照沒有它處理
+    members, more, memory = party.build(rows, peer_state, now, memory, links)
     _write_json(memory_path, memory)
     return members, more
 
