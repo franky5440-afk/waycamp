@@ -107,5 +107,5 @@ def test_沒有_Herdr_時指令照常輸出_state(tmp_path):
 
 def test_額度區用_limitRows_分大列與單行():
     src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
-    for used in ("view.limitRows(", "view.smallNote(", "view.smallTitle("):
+    for used in ("view.limitRows(", "view.smallNote(", "view.smallTitle(", "view.isOldNumber("):
         assert used in src, used

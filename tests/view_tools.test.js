@@ -36,12 +36,20 @@ test("單行右側文字：重置時間", () => {
   assert.equal(note({}).warn, false);
 });
 
-test("數字超過 15 分鐘就改標資料時間；Claude 的額度沒有 seen_at，照常顯示重置", () => {
-  assert.equal(note({ seen_at: "2026-12-31T15:45:00+08:00" }).text, "明天 11:27 重置");
-  assert.equal(note({ seen_at: "2026-12-31T15:44:59+08:00" }).text, "今天 15:44 的數字");
-  assert.equal(note({ seen_at: "2026-12-30T22:28:56+08:00" }).text, "昨天 22:28 的數字");
-  assert.equal(note({ seen_at: "2026-12-29T22:28:56+08:00" }).text, "12/29 22:28 的數字");
-  assert.equal(note({ seen_at: undefined }).text, "明天 11:27 重置");
+test("數字舊了照樣顯示重置時間，另外標記要調暗", () => {
+  const old = (seen_at) => view.isOldNumber(row({ seen_at }), NOW);
+  assert.equal(note({ seen_at: "2026-12-30T22:28:56+08:00" }).text, "明天 11:27 重置");
+  assert.equal(old("2026-12-31T15:45:00+08:00"), false);
+  assert.equal(old("2026-12-31T15:44:59+08:00"), true);
+  for (const none of [undefined, null, "亂寫"]) assert.equal(old(none), false, "Claude 的額度沒有 seen_at");
+  assert.equal(view.isOldNumber(row({ percent: null, seen_at: "2026-12-30T22:28:56+08:00" }), NOW), false, "沒有數字就沒有舊不舊");
+});
+
+test("提示裡的資料時間", () => {
+  const at = (seen_at) => view.smallTitle(row({ seen_at }), NOW);
+  assert.ok(at("2026-12-31T15:44:59+08:00").includes("今天 15:44 的數字"));
+  assert.ok(at("2026-12-29T22:28:56+08:00").includes("12/29 22:28 的數字"));
+  assert.doesNotMatch(at("2026-12-31T15:45:00+08:00"), /的數字/);
 });
 
 test("沒有數字時講原因", () => {
@@ -55,7 +63,7 @@ test("重置時間已經過了就說已重置", () => {
   assert.doesNotMatch(view.smallTitle(row({ resets_at: "2026-12-31T10:00:00+08:00" }), NOW), /10:00 重置/);
 });
 
-test("用完或會提早用完要警告，比資料時間優先", () => {
+test("用完或會提早用完要警告，舊數字也一樣", () => {
   const old = "2026-12-30T22:28:56+08:00";
   assert.deepEqual(note({ percent: 100, seen_at: old }), { text: "⚠ 額度已用完", warn: true });
   const early = { status: "early", percent_at_reset: null, early_minutes: 57 };

@@ -328,8 +328,13 @@ function resetClock(row, nowMs) {
   return at && `${at} 重置`;
 }
 
+// 數字太久沒更新：重置時間仍然是準的，所以照常顯示，只把那一行調暗
+function isOldNumber(row, nowMs) {
+  return isNumber(row.percent) && nowMs - Date.parse(row.seen_at) > OLD_NUMBER_MS;
+}
+
 function seenClock(row, nowMs) {
-  const at = nowMs - Date.parse(row.seen_at) > OLD_NUMBER_MS ? clockText(row.seen_at, nowMs) : "";
+  const at = isOldNumber(row, nowMs) ? clockText(row.seen_at, nowMs) : "";
   return at && `${at} 的數字`;
 }
 
@@ -337,7 +342,7 @@ function smallNote(row, nowMs) {
   const note = limitNote(row);
   if (note.warn) return isNumber(row.percent) && row.percent >= 100 ? note : { text: "⚠ 會提早用完", warn: true };
   if (!isNumber(row.percent)) return { text: row.seen_at ? "已重置" : "查不到", warn: false };
-  return { text: seenClock(row, nowMs) || resetClock(row, nowMs), warn: false };
+  return { text: resetClock(row, nowMs), warn: false };
 }
 
 function smallTitle(row, nowMs) {
@@ -421,6 +426,7 @@ module.exports = {
   visibleLimits,
   limitRows,
   smallNote,
+  isOldNumber,
   smallTitle,
   topModels,
   formatUsdShort,

@@ -111,7 +111,7 @@ const Limits = ({ limits, tools }) => {
     {small.map((row, index) => {
       const note = view.smallNote(row, now);
       return (
-        <div className="small" key={index} title={view.smallTitle(row, now)}>
+        <div className={view.isOldNumber(row, now) ? "small old" : "small"} key={index} title={view.smallTitle(row, now)}>
           <span className="name">{row.label || "未知限制"}</span><Gauge percent={row.percent} level={view.limitLevel(row)} tick={row.elapsed_percent} /><b>{view.hpText(row.percent)}</b><span className={note.warn ? "note warn" : "note"}>{note.text}</span>
         </div>
       );
@@ -258,6 +258,7 @@ export const style = `
   .limits.mixed { justify-content: flex-start; } .mixed .limit { height: 54px; }
   .small { display: flex; align-items: center; gap: 8px; height: 20px; } .small .name { flex: 0 0 72px; } .small b { width: 34px; text-align: right; }
   .small .note { flex: 0 0 104px; font-size: 11px; text-align: right; color: #b8ad93; white-space: nowrap; } .small .note.warn { font-weight: 600; color: #f0934f; }
+  .small.old b, .small.old .gauge, .small.old .note:not(.warn) { opacity: .6; }
 
   .party { height: 204px; } .party.two { display: grid; grid-template-columns: 165px 165px; grid-auto-rows: 48px; gap: 4px 6px; }
   .mem { display: flex; align-items: center; gap: 9px; height: 48px; margin-bottom: 4px !important; padding: 3px 8px; border: 1px solid rgba(201,169,97,.4); background: #171f38; }
