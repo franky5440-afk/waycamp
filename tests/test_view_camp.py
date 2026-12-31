@@ -1,4 +1,5 @@
 """C 包：用 node 內建的測試工具跑 view.js 的契約，並檢查 index.jsx 的固定規則。"""
+import hashlib
 import json
 import re
 import shutil
@@ -30,6 +31,17 @@ def test_美術檔齊全且不超過_8MB():
     assert sum(p.stat().st_size for p in a.rglob("*")) < 8_000_000
     town = json.loads((a / "scene.json").read_text(encoding="utf-8"))["town"]
     assert len(town["weeks"]) == 13 and all(len(w) == 7 for w in town["weeks"])
+
+
+def test_圖片網址帶內容指紋_換圖時不會用到快取的舊圖():
+    a = WIDGET / "assets"
+    digest = hashlib.sha256()
+    for p in sorted(a.rglob("*.webp"), key=lambda p: p.relative_to(a).as_posix()):
+        digest.update(p.relative_to(a).as_posix().encode() + b"\0" + p.read_bytes())
+    assert json.loads((a / "scene.json").read_text(encoding="utf-8")).get("version") == digest.hexdigest()[:12]
+    src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
+    sources = re.findall(r"src=\{`([^`]*)`\}", src)
+    assert len(sources) == 5 and all(s.endswith("?v=${scene.version}") for s in sources), sources
 
 
 def test_特效全關時完全不動():

@@ -19,6 +19,7 @@ const storage = () => { try { return window.localStorage; } catch (error) { retu
 export const initialState = { output: "", effects: view.loadEffects(storage()) };
 export const updateState = view.nextState;
 
+// 圖片網址都要帶 ?v=${scene.version}：Übersicht 會快取圖片，不帶的話換圖後會拿舊圖配新尺寸
 const ASSETS = "claude-usage.widget/assets";
 const MODEL_COLORS = ["#7fa6d9", "#d9772f", "#9bbf7a"];
 const OTHER_COLOR = "#a99bc4";
@@ -47,7 +48,7 @@ const Fire = ({ camera, level }) => {
   const [x, y, w, h] = camera.fire;
   return (
     <div className="fire" style={boxStyle([x, y, w, h])}>
-      {[0, 1, 2, 3].map((frame) => <img key={frame} className={`flame f${frame}`} src={`${ASSETS}/fire-${level}-${frame}.webp`} alt="" />)}
+      {[0, 1, 2, 3].map((frame) => <img key={frame} className={`flame f${frame}`} src={`${ASSETS}/fire-${level}-${frame}.webp?v=${scene.version}`} alt="" />)}
     </div>
   );
 };
@@ -69,9 +70,9 @@ const Scene = ({ party, live, session, tone }) => {
   const members = view.sceneMembers(party, scene, live);
   return (
     <div className={`scene tone-${tone}`} title={`營火＝本次 session 剩餘額度，${tone === "day" ? "太陽" : "月亮"}＝這段時間過了多少`}>
-      <img className="layer" src={`${art}/sky-${name}.webp`} alt="" />
+      <img className="layer" src={`${art}/sky-${name}.webp?v=${scene.version}`} alt="" />
       <SkyBody tone={tone} camera={camera} elapsed={session && session.elapsed_percent} />
-      <img className="layer" src={`${art}/land-${name}.webp`} alt="" />
+      <img className="layer" src={`${art}/land-${name}.webp?v=${scene.version}`} alt="" />
       <Glow camera={camera} level={level} />
       {members.map((placed) => {
         const { member, job, action, box } = placed;
@@ -81,7 +82,7 @@ const Scene = ({ party, live, session, tone }) => {
           <div className="member" key={member.id} style={boxStyle(box)}>
             <i />
             <div style={boxStyle([x - box[0], y - box[1], w, h])}>
-              <img className={`act-${job}-${action}`} style={{ width: `${frames * 100}%`, animationDelay: `-${phase(member.id)}ms` }} src={`${art}/${placed.sprite}`} alt="" />
+              <img className={`act-${job}-${action}`} style={{ width: `${frames * 100}%`, animationDelay: `-${phase(member.id)}ms` }} src={`${art}/${placed.sprite}?v=${scene.version}`} alt="" />
             </div>
           </div>
         );
@@ -115,7 +116,7 @@ const Member = ({ member, index, compact, action }) => {
   const host = member.host && <span className="host">{member.host}</span>;
   return (
     <div className={blocked ? "mem blocked" : "mem"} title={[project, member.host, activity, `HP ${hp}`].filter(Boolean).join("，")}>
-      <img src={`${ASSETS}/head-${view.memberJob(member, index)}.webp`} alt="" />
+      <img src={`${ASSETS}/head-${view.memberJob(member, index)}.webp?v=${scene.version}`} alt="" />
       <div className="grow">
         <div className="row"><b className="name">{project}</b>{!compact && host}{compact ? <b>{hp}</b> : <span className={blocked ? "need" : "muted"}>{activity}</span>}</div>
         <div className="row hp">{compact ? host : <span className="muted">HP</span>}<Gauge percent={member.hp} level={view.hpLow(member.hp) ? "warning" : "healthy"} />{!compact && <b className="hp-text">{hp}</b>}</div>
