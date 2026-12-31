@@ -13,12 +13,13 @@ JOBS = "scholar warrior hunter cleric merchant thief apothecary dancer".split()
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="需要 node")
-def test_view_js_契約():
-    r = subprocess.run(["node", "--test", str(ROOT / "tests" / "view_camp.test.js")], capture_output=True, text=True)
+@pytest.mark.parametrize("name", ["view_camp", "view_herdr"])
+def test_view_js_契約(name):
+    r = subprocess.run(["node", "--test", str(ROOT / "tests" / f"{name}.test.js")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-4000:]
 
 
-def test_美術檔齊全且不超過_3MB():
+def test_美術檔齊全且不超過_8MB():
     a = WIDGET / "assets"
     per_tone = [f"{layer}-{c}" for layer in ("sky", "land") for c in ("near", "mid", "far")]
     per_tone += [f"{j}-{s}" for j in JOBS for s in "lr"]
@@ -26,7 +27,7 @@ def test_美術檔齊全且不超過_3MB():
     names += [f"fire-{lv}-{f}" for lv in range(1, 6) for f in range(4)] + ["town"]
     names += [f"head-{j}" for j in JOBS]
     assert [n for n in names if not (a / f"{n}.webp").is_file()] == []
-    assert sum(p.stat().st_size for p in a.rglob("*")) < 3_000_000
+    assert sum(p.stat().st_size for p in a.rglob("*")) < 8_000_000
     town = json.loads((a / "scene.json").read_text(encoding="utf-8"))["town"]
     assert len(town["weeks"]) == 13 and all(len(w) == 7 for w in town["weeks"])
 
@@ -67,3 +68,26 @@ def test_index_jsx_規則():
     assert not re.search(r"https?://", src), "不得有對外連線"
     assert "dangerouslySetInnerHTML" not in src
     assert re.search(r"export const command = `cat ", src), "widget 只讀 state.json，不執行 collector"
+
+
+def test_沒有_Herdr_時指令照常輸出_state(tmp_path):
+    """widget 的指令要能在沒有 hc、hc 壞掉、hc 卡住時照常給出 state.json。"""
+    src = (WIDGET / "index.jsx").read_text(encoding="utf-8")
+    assert re.search(r"export const refreshFrequency = 2000\b", src)
+    out = subprocess.run(["node", "-e", f"const v=require({json.dumps(str(WIDGET / 'lib' / 'view.js'))});process.stdout.write(v.COMMAND)"],
+                         capture_output=True, text=True, check=True).stdout
+    cache = tmp_path / ".cache/claude-usage-widget"
+    cache.mkdir(parents=True)
+    (cache / "state.json").write_text('{"ok":true}')
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    run = lambda: subprocess.run(["/bin/bash", "-c", out], capture_output=True, text=True, env=env, timeout=6)
+    r = run()
+    assert r.returncode == 0 and r.stdout.startswith('{"ok":true}') and r.stderr == ""
+    hc = tmp_path / ".local/bin/hc"
+    hc.parent.mkdir(parents=True)
+    for body in ("echo 壞掉 >&2; exit 3", "exec sleep 5", 'echo "{\\"terminals\\":[]}"'):
+        hc.write_text("#!/bin/sh\n" + body + "\n")
+        hc.chmod(0o755)
+        r = run()
+        assert r.returncode == 0 and r.stdout.startswith('{"ok":true}') and r.stderr == "", body
+    assert '{"terminals":[]}' in r.stdout

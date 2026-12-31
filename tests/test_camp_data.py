@@ -110,7 +110,7 @@ def test_欄位與數值():
     members, more, _ = _build([_row(1, 4, 61.6), _row(2, 6, None), _row(3, 1, 130)])
     assert more == 0
     assert members[0] == {"id": "s1", "project": "p1", "job": "scholar", "hp": 38, "state": "active",
-                          "last_active_at": _row(1, 4)["last_active_at"], "host": None}
+                          "last_active_at": _row(1, 4)["last_active_at"], "host": None, "address": None, "status": None}
     assert members[1]["hp"] is None and members[1]["state"] == "idle"
     assert members[2]["hp"] == 0
 
