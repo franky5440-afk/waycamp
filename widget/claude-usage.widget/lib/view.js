@@ -324,6 +324,7 @@ function clockText(value, nowMs) {
 
 function resetClock(row, nowMs) {
   const at = clockText(row.resets_at, nowMs);
+  if (at && Date.parse(row.resets_at) <= nowMs) return "已重置";
   return at && `${at} 重置`;
 }
 

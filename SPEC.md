@@ -418,7 +418,8 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
 ### 15.2 來源
 
 - Codex：`~/.codex/sessions/**/*.jsonl` 裡 `token_count` 事件的 `rate_limits`。依修改時間從新到舊最多看 10 個檔、每檔只讀尾端 1MB。只有使用 Codex 時才會更新。
-- Antigravity：`agy -p /usage --output-format json`，每 10 分鐘最多一次，失敗也算一次；在快取資料夾裡執行。逾時要把整組行程收掉。沒登入時 `agy` 會開瀏覽器，所以 macOS 上要用 `sandbox-exec` 擋住開啟其他程式（`/usr/bin/open` 與 `lsopen`）。結果存 `tools_cache.json`（0600），只存算好的數字。
+- Antigravity：`agy -p /usage --output-format json`，每 10 分鐘最多一次，失敗也算一次；在快取資料夾裡執行。逾時要把整組行程收掉。沒登入時 `agy` 會開瀏覽器，所以 macOS 上要用 `sandbox-exec` 擋住開啟其他程式（`/usr/bin/open` 與 `lsopen`）；其他系統擋不住，所以不查。
+  問之前先記下時間，記不住就不問。`brew` 升級 `agy` 後第一次執行，macOS 可能跳出「要打開嗎」的確認視窗，這個擋不到，升級後先自己跑一次 `agy`。結果存 `tools_cache.json`（0600），只存算好的數字。
 - 兩者都沒有官方格式保證，壞掉時先懷疑格式變了。憑證檔一律不讀。
 
 ### 15.3 畫面

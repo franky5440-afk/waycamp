@@ -49,6 +49,12 @@ test("沒有數字時講原因", () => {
   assert.equal(note({ percent: null, resets_at: null, seen_at: null }).text, "查不到");
 });
 
+test("重置時間已經過了就說已重置", () => {
+  assert.equal(note({ resets_at: "2026-12-31T15:59:59+08:00" }).text, "已重置");
+  assert.equal(note({ resets_at: "2026-12-31T10:00:00+08:00", seen_at: undefined }).text, "已重置");
+  assert.doesNotMatch(view.smallTitle(row({ resets_at: "2026-12-31T10:00:00+08:00" }), NOW), /10:00 重置/);
+});
+
 test("用完或會提早用完要警告，比資料時間優先", () => {
   const old = "2026-12-30T22:28:56+08:00";
   assert.deepEqual(note({ percent: 100, seen_at: old }), { text: "⚠ 額度已用完", warn: true });

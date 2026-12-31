@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -252,6 +253,88 @@ def test_agy_卡住時整組收掉_不拖住整支程式(tools, box, monkeypatch
     time.sleep(.3)
     with pytest.raises(ProcessLookupError):
         os.kill(int((box / "pid").read_text()), 0)
+
+
+DETACHED = 'python3 -c "import os,time; os.setsid(); time.sleep(6)" &\nsleep .5\n'
+
+
+@pytest.mark.parametrize("then,percent", [("sleep 6", None), ('cat "{box}/answer"', 50)])
+def test_agy_留下握著輸出的獨立行程也不卡住(tools, box, monkeypatch, then, percent):
+    """自成 session 的孫行程殺不到，等它放開輸出就會一直握著 collector 的鎖。"""
+    monkeypatch.setattr(tools, "AGY_TIMEOUT", 2)
+    (box / "answer").write_text(agy_answer(.5))
+    fake_agy(box, DETACHED + then.format(box=box))
+    start = time.monotonic()
+    rows, errors = collect(tools, box)
+    assert time.monotonic() - start < 4 and rows[0]["percent"] == percent and bool(errors) == (percent is None)
+    collect(tools, box)
+    assert len(calls(box)) == 1
+
+
+def test_快取寫不進去就不問_也不影響_codex(tools, box):
+    codex_file(box, "a", [event(window(5))])
+    says(box, agy_answer(.5))
+    (box / "cache").chmod(0o500)
+    try:
+        rows, errors = collect(tools, box)
+    finally:
+        (box / "cache").chmod(0o700)
+    assert calls(box) == [], "記不住問過了，就會變成每 30 秒問一次"
+    assert rows[0]["id"] == "codex" and rows[0]["percent"] == 5 and len(errors) == 1
+
+
+def test_問到一半被砍_下一輪不會馬上重問(tools, box, monkeypatch):
+    says(box, agy_answer(.5))
+    monkeypatch.setattr(tools, "_ask_agy", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        collect(tools, box)
+    monkeypatch.undo()
+    monkeypatch.setattr(tools, "AGY_PATHS", [box / "bin" / "agy"])
+    collect(tools, box, NOW + timedelta(seconds=30))
+    assert calls(box) == []
+
+
+def test_agy_部分額度沒有數字時保留其他組(tools, box):
+    data = json.loads(agy_answer(.5, .1))
+    del data["command"]["data"]["groups"][1]["buckets"][0]["remaining_fraction"]
+    says(box, json.dumps(data))
+    rows, errors = collect(tools, box)
+    assert rows[0]["percent"] == 50 and errors == []
+
+
+@pytest.mark.parametrize("fraction", [".5", ".12", ".123456789"])
+def test_agy_重置時間有小數秒也讀得懂(tools, box, fraction):
+    says(box, agy_answer(.5, reset=f"2027-01-01T01:54:53{fraction}Z"))
+    assert collect(tools, box)[0][0]["resets_at"].startswith("2027-01-01T09:54:53")
+
+
+def test_不是_macOS_就不找_agy():
+    """那裡擋不住 agy 開瀏覽器，desklet 也不顯示這些額度。"""
+    code = "import sys; sys.platform='linux'; from collector import other_tools as o; print(o.AGY_PATHS)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+    assert out.stdout.strip() == "[]", out.stderr
+
+
+def test_codex_多個檔取額度時間最新的(tools, box):
+    codex_file(box, "剛寫入但額度較舊", [event(window(10), at=NOW - timedelta(hours=3))], age=0)
+    codex_file(box, "額度較新", [event(window(80), at=NOW - timedelta(minutes=1))], age=5)
+    assert collect(tools, box)[0][0]["percent"] == 80
+
+
+def test_codex_離譜的窗口長度不採用(tools, box):
+    codex_file(box, "a", [event(window(12)), event(window(50, 1e15))])
+    rows, errors = collect(tools, box)
+    assert rows[0]["percent"] == 12 and errors == []
+
+
+def test_codex_資料夾裡的管線檔不會卡住(tools, box):
+    codex_file(box, "a", [event(window(12))], age=5)
+    os.mkfifo(box / "home/.codex/sessions/2026/12/30/x.jsonl")
+    code = ("import sys,pathlib,datetime as d; from collector import other_tools as o; o.AGY_PATHS=[]; b=pathlib.Path(sys.argv[1]);"
+            "print(o.collect(home=b/'home',cache_dir=b/'cache',now=d.datetime.fromisoformat(sys.argv[2]))[0][0]['percent'])")
+    out = subprocess.run([sys.executable, "-c", code, str(box), NOW.isoformat()], capture_output=True, text=True, timeout=3,
+                         cwd=Path(__file__).parent.parent)
+    assert out.stdout.strip() == "12", out.stderr
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS 的沙箱")
