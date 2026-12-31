@@ -81,10 +81,13 @@ def test_hc_卡住會放棄(tmp_path, monkeypatch):
     assert herdr.load(tmp_path) == EMPTY
 
 
-@pytest.mark.parametrize("address", ["../../../secret", "a/../b", "/etc/x", "", "t1\n", "x" * 200])
+@pytest.mark.parametrize("address", ["../secret", "../../../../secret", "a/../../secret", "/etc/x", "", "t1\n", "x" * 200])
 def test_奇怪的位址不拿來組路徑(tmp_path, address):
     _hc(tmp_path, {"terminals": [_term(address)]})
-    _put(tmp_path / ".config/secret.json", {"sessionId": "leak"})
+    d = _traveler(tmp_path)
+    (d / "sessions/a").mkdir(parents=True)
+    for decoy in (tmp_path / ".config/secret.json", d / "secret.json", d / "sessions/t1\n.json"):
+        _put(decoy, {"sessionId": "leak"})
     assert herdr.load(tmp_path)["addresses"] == {}
 
 
@@ -154,6 +157,15 @@ def test_Herdr_關掉後照常運作():
     members, _, _ = party.build([_row(1), _row(2)], None, NOW, json.loads(json.dumps(mem)))
     assert [m["address"] for m in members] == [None, None]
     assert len({m["job"] for m in members}) == 2, "沒有名冊時用自己的分配，照舊不重複"
+
+
+def test_借來的職業在_Herdr_關掉後不會擠掉別人():
+    before, _, mem = party.build([_row(1), _row(2)], None, NOW, {})
+    own = {m["id"]: m["job"] for m in before}
+    links = _links(addresses={"sid1": "t1"}, jobs={"t1": own["s2"]})
+    _, _, mem = party.build([_row(1), _row(2)], None, NOW, mem, links)
+    after, _, _ = party.build([_row(1), _row(2)], None, NOW, json.loads(json.dumps(mem)))
+    assert {m["id"]: m["job"] for m in after}["s2"] == own["s2"]
 
 
 def test_八個人都有名冊職業也不會炸():
