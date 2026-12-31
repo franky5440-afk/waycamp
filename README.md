@@ -28,7 +28,7 @@ Waycamp 把你的 Claude Code 用量放上桌面：macOS 是一座旅人營地�
 
 ```bash
 mkdir -p ~/Claude
-git clone https://github.com/franky5440-afk/claude_usage_widget.git ~/Claude/claude_usage_widget
+git clone https://github.com/franky5440-afk/waycamp.git ~/Claude/claude_usage_widget
 cd ~/Claude/claude_usage_widget
 
 # 建立 venv（執行期不需要裝任何套件，只是配合 desklet 寫死的路徑）
@@ -98,7 +98,7 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
   | 全開 | 4.0% | 18.4% |
   | 全關 | 0.8% | 14.3% |
 
-  也就是特效大約多用一顆核心的 7%（整台約 0.6%）。數字會隨當時開的視窗浮動，舊機器上可能更高，我們沒有實測過。如果覺得負擔太大，請先切到「全關」，並[開 issue](https://github.com/franky5440-afk/claude_usage_widget/issues) 告訴我們機型、macOS 版本和大概的 CPU 用量，我們會再修正。
+  也就是特效大約多用一顆核心的 7%（整台約 0.6%）。數字會隨當時開的視窗浮動，舊機器上可能更高，我們沒有實測過。如果覺得負擔太大，請先切到「全關」，並[開 issue](https://github.com/franky5440-afk/waycamp/issues) 告訴我們機型、macOS 版本和大概的 CPU 用量，我們會再修正。
 - **位置**：Übersicht 不支援滑鼠拖拉。要換位置，改 `widget/claude-usage.widget/index.jsx` 最上面的 `POSITION`（預設左上角 `{ top: 20, left: 20 }`，右下角例如 `{ bottom: 20, right: 20 }`），存檔後自動生效。
 - **開機自動啟動**：Übersicht 預設不會隨開機啟動。到「系統設定 → 一般 → 登入項目」把 Übersicht 加進去。
 - **憑證**：macOS 先讀鑰匙圈裡 Claude Code 的登入資訊，讀不到才讀 `~/.claude/.credentials.json`，一樣只讀不寫。

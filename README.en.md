@@ -28,7 +28,7 @@ A Cinnamon desklet that keeps your [Claude Code](https://claude.com/claude-code)
 
 ```bash
 mkdir -p ~/Claude
-git clone https://github.com/franky5440-afk/claude_usage_widget.git ~/Claude/claude_usage_widget
+git clone https://github.com/franky5440-afk/waycamp.git ~/Claude/claude_usage_widget
 cd ~/Claude/claude_usage_widget
 
 # Create the venv (no packages needed at runtime — this just matches the
@@ -99,7 +99,7 @@ launchd explicitly uses `/usr/bin/python3` for the collector because other Pytho
   | On | 4.0% | 18.4% |
   | Off | 0.8% | 14.3% |
 
-  So the effects add roughly 7% of one core (about 0.6% of the whole machine). The numbers vary with whatever else is on screen and may be higher on older Macs, which we have not tested. If it is too heavy for yours, switch the effects off and [open an issue](https://github.com/franky5440-afk/claude_usage_widget/issues) with your Mac model, macOS version, and approximate CPU usage so we can fix it.
+  So the effects add roughly 7% of one core (about 0.6% of the whole machine). The numbers vary with whatever else is on screen and may be higher on older Macs, which we have not tested. If it is too heavy for yours, switch the effects off and [open an issue](https://github.com/franky5440-afk/waycamp/issues) with your Mac model, macOS version, and approximate CPU usage so we can fix it.
 - **Position**: Übersicht does not support dragging widgets. Change `POSITION` at the top of `widget/claude-usage.widget/index.jsx` (default top-left `{ top: 20, left: 20 }`; bottom-right would be `{ bottom: 20, right: 20 }`). Saving the file applies it.
 - **Start at login**: Übersicht does not start at login by default. Add it under System Settings → General → Login Items.
 - **Credentials**: on macOS the collector reads Claude Code's login from the Keychain first and falls back to `~/.claude/.credentials.json`. It never writes either.
