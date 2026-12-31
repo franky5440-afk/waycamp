@@ -49,3 +49,14 @@ def test_月份標籤():
     # 2027-01-21 往前 12 週從 10-26 起，10 月只佔一週，不標
     html = report.render_html({}, pricing.load_table(), date(2027, 1, 21), ASSETS)
     assert re.findall(r">(\d+) 月</span>", html) == ["11", "12", "1"]
+
+
+def test_未來日期的紀錄不計入():
+    p = _page({"2026-12-31": _day(10), "2027-01-01": _day(9999)})
+    assert "$10.00" in p.text["kpi-30d"] and "12 月 31 日" in p.text["kpi-max"]
+
+
+def test_明細資料區的顯示名也要跳脫():
+    table = {"version": "t", "models": {"m": {**pricing.load_table()["models"][M], "display": "</script><b>"}}}
+    html = report.render_html({"2026-12-31": _day(10, model="m")}, table, TODAY, ASSETS)
+    assert html.count("</script>") == 2
