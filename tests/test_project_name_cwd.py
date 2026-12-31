@@ -3,7 +3,7 @@
 ⚠️ builder 不得修改本檔的斷言。測試錯了請回報，不要自己改綠。
 
 背景：Claude Code 把 cwd 的非英數字元一律換成 '-' 當目錄名，
-`~/Claude main/業務自動助理` 會變成 `-Users-u-Claude-main-------`，反解只剩 '------'。
+`~/Claude main/範例中文專案` 會變成 `-Users-u-Claude-main-------`，反解只剩 '------'。
 """
 import builtins
 import io
@@ -46,8 +46,8 @@ def _write(projects_dir, dir_name, cwd, name="s.jsonl"):
 
 def test_反解有損時用_cwd_的最後一層(tmp_path):
     d = _write(tmp_path / "projects", "-Users-u-Claude-main-------",
-               "/Users/u/Claude main/業務自動助理")
-    assert transcript_scan.project_name(d) == "業務自動助理"
+               "/Users/u/Claude main/範例中文專案")
+    assert transcript_scan.project_name(d) == "範例中文專案"
 
 
 def test_英文夾中文的專案名也要還原(tmp_path):
@@ -95,14 +95,14 @@ def test_反解沒損失的目錄一個檔都不開(tmp_path, monkeypatch, dir_n
 
 def test_專案排行用還原後的名字(tmp_path):
     p = tmp_path / "projects"
-    _write(p, "-Users-u-Claude-main-------", "/Users/u/Claude main/業務自動助理")
+    _write(p, "-Users-u-Claude-main-------", "/Users/u/Claude main/範例中文專案")
     r = transcript_scan.scan(cache_dir=tmp_path / "cache", projects_dir=p)
-    assert [x["name"] for x in r["projects"]] == ["業務自動助理"]
+    assert [x["name"] for x in r["projects"]] == ["範例中文專案"]
 
 
 def test_session_context_與專案排行名字一致(tmp_path):
     """同一個 widget 上 C、D 區塊的專案名必須逐字一致。"""
     p = tmp_path / "projects"
-    _write(p, "-Users-u-Claude-main-------", "/Users/u/Claude main/業務自動助理")
+    _write(p, "-Users-u-Claude-main-------", "/Users/u/Claude main/範例中文專案")
     out = session_context.active_sessions(p, window_minutes=None)
-    assert [s["project"] for s in out] == ["業務自動助理"]
+    assert [s["project"] for s in out] == ["範例中文專案"]
