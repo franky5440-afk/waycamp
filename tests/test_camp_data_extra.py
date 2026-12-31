@@ -112,3 +112,38 @@ def test_隊伍計算失敗只記錯誤且壞掉的記憶檔會重來(tmp_path, 
     state = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
     assert state["party"] == [] and state["party_more"] == 0 and state["sessions"]
     assert any("隊伍計算失敗" in e for e in state["errors"])
+
+
+def test_子代理在忙時主對話也算活動中(tmp_path):
+    """主對話等子代理時自己的檔不會更新；派工中的人不該顯示成休息、更不該離隊。"""
+    import os
+    import time
+    d = tmp_path / "-Users-u-Claude-demo"
+    sub = d / "main" / "subagents" / "deep"
+    sub.mkdir(parents=True)
+    line = json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 9}}}) + "\n"
+    old = time.time() - 3 * 3600
+    for name in ("main", "x1", "x2", "x3"):
+        (d / f"{name}.jsonl").write_text(line, encoding="utf-8")
+        os.utime(d / f"{name}.jsonl", (old, old))
+    os.utime(d / "main.jsonl", (old - 999, old - 999))
+    (sub / "agent-1.jsonl").write_text(line, encoding="utf-8")
+    rows = party.collect(tmp_path)
+    assert len(rows) == 3
+    age = datetime.now(TW) - datetime.fromisoformat(rows[0]["last_active_at"])
+    assert age < timedelta(minutes=1)
+    assert rows[0]["id"] == party._row_id(d / "main.jsonl")
+
+
+def test_另一台的人也算進最少三位():
+    from tests.test_camp_data import _build, _peer, _row
+    members, _, _ = _build([_row(1, 1), _row(2, 300)], _peer(2))
+    assert [m["host"] for m in members].count(None) == 1 and len(members) == 3
+
+
+def test_回鍋的人搶不走在場者的職業():
+    from tests.test_camp_data import _build, _row
+    memory = {"order": ["s2"], "jobs": {"s1": "thief", "s2": "thief"}}
+    members, _, _ = _build([_row(1, 1), _row(2, 1), _row(3, 1)], memory=memory)
+    jobs = {m["id"]: m["job"] for m in members}
+    assert jobs["s2"] == "thief" and len(set(jobs.values())) == 3

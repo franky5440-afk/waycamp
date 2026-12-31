@@ -22,29 +22,51 @@ MAX_OLD_FILES = 40
 MAX_REMEMBERED = 100
 
 
+def _row_id(path: Path) -> str:
+    """用雜湊：id 要穩定，又不能把本機路徑帶進 state.json。"""
+    return hashlib.sha256(str(path).encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
+def _main_candidates(projects_dir: Path, dispatch_dir):
+    """只留主對話，由新到舊；子代理的活動時間算進它的主對話。
+
+    主對話等子代理時自己的檔不會更新，只看主檔會把正在派工的人當成休息。
+    """
+    mains, latest = [], {}
+    for item in session_context._candidates(projects_dir, None, dispatch_dir):
+        mtime, path, project_dir, is_dispatch = item
+        parts = () if is_dispatch else path.relative_to(project_dir).parts
+        if "subagents" in parts:
+            session = parts[:parts.index("subagents")]
+            if session:
+                main = project_dir.joinpath(*session[:-1], session[-1] + ".jsonl")
+                latest[main] = max(mtime, latest.get(main, 0))
+        else:
+            mains.append(item)
+    mains = [(max(m, latest.get(path, 0)), path, project, dispatch)
+             for m, path, project, dispatch in mains]
+    return sorted(mains, key=lambda item: item[0], reverse=True)
+
+
 def collect(projects_dir, dispatch_dir=None) -> List[Dict[str, Any]]:
     """回傳帶 id 的對話列，由新到舊：兩小時內全部，不足 3 個就補最近的。"""
     now = time.time()
     rows: List[Dict[str, Any]] = []
     old_opened = 0
     names: Dict[Path, str] = {}
-    for mtime, path, project_dir, is_dispatch in session_context._candidates(
-            Path(projects_dir), None, dispatch_dir):
+    for mtime, path, project_dir, is_dispatch in _main_candidates(
+            Path(projects_dir), dispatch_dir):
         if len(rows) >= MAX_ROWS:
             break
         recent = now - mtime <= RECENT_SECONDS
         if not recent and (len(rows) >= MIN_MEMBERS or old_opened >= MAX_OLD_FILES):
             break
-        # 子代理逐字稿整檔都是 sidechain，本來就不會成為一列，不必打開
-        if not is_dispatch and "subagents" in path.relative_to(project_dir).parts:
-            continue
         if not recent:
             old_opened += 1
         row = session_context._session_row(mtime, path, project_dir, is_dispatch, names)
         if row is None:
             continue
-        # 用雜湊：id 要穩定，又不能把本機路徑帶進 state.json
-        row["id"] = hashlib.sha256(str(path).encode("utf-8", "surrogateescape")).hexdigest()[:16]
+        row["id"] = _row_id(path)
         rows.append(row)
     return rows
 
