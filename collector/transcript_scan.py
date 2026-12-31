@@ -11,6 +11,8 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Dict, Any, List, Tuple
 
+from collector import pricing
+
 
 TW = timezone(timedelta(hours=8))
 
@@ -283,6 +285,27 @@ def _cache_records(cached: Dict[str, Any]) -> Tuple[Dict[str, Dict[str, Any]], L
     return messages, anonymous
 
 
+def _prune_old_records(file_cache: Dict[str, Any], week_start: datetime) -> None:
+    """只留本週明細：更早的用不到，留著會讓快取一路膨脹、每輪整份讀寫。
+
+    offset／size／mtime 不動，瘦身才不會造成重讀。時間壞掉的紀錄本來就不計入，一併丟掉。
+    """
+    def keep(record) -> bool:
+        try:
+            dt = datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt >= week_start
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return False
+
+    messages, anonymous = _cache_records(file_cache)
+    if not messages and not anonymous:
+        return
+    file_cache["messages"] = {key: rec for key, rec in messages.items() if keep(rec)}
+    file_cache["anonymous"] = [rec for rec in anonymous if keep(rec)]
+
+
 def _merge_usage(bucket: Dict[str, Dict[str, int]], model: str,
                  counts: Dict[str, int]) -> None:
     if model not in bucket:
@@ -296,11 +319,13 @@ def _merge_usage(bucket: Dict[str, Dict[str, int]], model: str,
 
 def _add_file_records(file_cache: Dict[str, Any], today_by_model,
                       week_by_model, project_tokens: Dict[str, int],
-                      project_name: str) -> None:
+                      project_name: str, price_table: Dict[str, Any]) -> None:
     messages, anonymous = _cache_records(file_cache)
     for record in list(messages.values()) + anonymous:
         model = record.get("model", "unknown")
         counts = _usage_counts(record.get("usage", {}))
+        # 快取存原始模型名、彙總時才分價目，改門檻就不必作廢快取
+        model = pricing.usage_key(model, counts, price_table)
         if _is_in_week(record.get("timestamp")):
             _merge_usage(week_by_model, model, counts)
         if _is_today(record.get("timestamp")):
@@ -413,9 +438,14 @@ def scan(cache_dir, projects_dir, dispatch_dir=None):
             pass
 
     now_tw = datetime.now(TW)
-    monday = now_tw.date() - timedelta(days=now_tw.weekday())
-    week_start = datetime.combine(monday, datetime.min.time(), tzinfo=TW).timestamp()
-    source_files.extend(_dispatch_files(dispatch_dir, week_start))
+    monday = _monday_of(now_tw.date())
+    week_start = datetime.combine(monday, datetime.min.time(), tzinfo=TW)
+    source_files.extend(_dispatch_files(dispatch_dir, week_start.timestamp()))
+    price_table = pricing.load_table()
+
+    # 對整份快取瘦身：沒變動的、已刪除的、掉出 Dispatch 窗口的檔也要處理到
+    for entry in file_cache.values():
+        _prune_old_records(entry, week_start)
 
     for jsonl_file, project_display_name in source_files:
             try:
@@ -439,7 +469,7 @@ def scan(cache_dir, projects_dir, dispatch_dir=None):
             # 檢查檔案是否有變動
             if valid_cache and current_size == last_size and current_mtime == last_mtime:
                 _add_file_records(cached, today_by_model, week_by_model,
-                                  project_tokens, project_display_name)
+                                  project_tokens, project_display_name, price_table)
                 continue
 
             # 只有單純 append 才沿用既有 id 快取；舊格式、截斷或同大小改寫都重掃。
@@ -472,8 +502,9 @@ def scan(cache_dir, projects_dir, dispatch_dir=None):
                 "messages": messages,
                 "anonymous": anonymous,
             }
+            _prune_old_records(file_cache[file_key], week_start)
             _add_file_records(file_cache[file_key], today_by_model, week_by_model,
-                              project_tokens, project_display_name)
+                              project_tokens, project_display_name, price_table)
 
     # 計算總 token
     today_tokens = 0
