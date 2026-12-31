@@ -1,10 +1,10 @@
 import { run } from "uebersicht";
 import * as view from "./lib/view";
+import scene from "./assets/scene.json";
 
-export const SHOW_COST = true;
-export const SHOW_PROJECTS = true;
-export const SHOW_SESSIONS = true;
-export const WIDTH = 320;
+export const WIDTH = 372;
+// 外框永遠這麼高：內容變多時由各區塊自己讓位，不撐高卡片
+export const CARD_HEIGHT = 1011;
 // 桌面位置（px）。Übersicht 不支援滑鼠拖拉，要換位置就改這裡，
 // 例如右下角改成 { bottom: 20, right: 20 }
 export const POSITION = { top: 20, left: 20 };
@@ -16,83 +16,212 @@ const STATE_PATH = '"$HOME/.cache/claude-usage-widget/state.json"';
 export const command = `cat ${STATE_PATH} 2>/dev/null || true`;
 const OPEN_REPORT = 'open "$HOME/.cache/claude-usage-widget/report.html"';
 
-const esc = (value) => String(value == null ? "" : value);
+const ASSETS = "claude-usage.widget/assets";
+const MODEL_COLORS = ["#7fa6d9", "#d9772f", "#9bbf7a"];
+const OTHER_COLOR = "#a99bc4";
+const TREND_HEIGHT = 46;
 
-const Section = ({ title, children }) => (
-  <section className="section">
-    <h3>{title}</h3>
-    {children}
-  </section>
+const boxStyle = ([left, top, width, height]) => ({ left, top, width, height });
+
+const Gauge = ({ percent, level, tick }) => (
+  <div className="gauge">
+    <i className={level} style={{ width: `${view.barPercent(percent)}%` }} />
+    {typeof tick === "number" && <u style={{ left: `${view.barPercent(tick)}%` }} />}
+  </div>
 );
 
-const Limits = ({ limits }) => (
-  <Section title="額度使用">
-    {limits.map((limit, index) => {
-      const percent = view.barPercent(limit.percent);
-      return (
-        <div className="limit" key={index}>
-          <div className="limit-header"><span>{limit.label || "未知限制"}</span><strong>{limit.percent == null ? "—" : `${limit.percent}%`}</strong></div>
-          <div className="progress"><div className={`progress-fill ${view.progressLevel(limit.severity, percent)}`} style={{ width: `${percent}%` }} /></div>
-          <small>{limit.resets_in_text ? `重置：${limit.resets_in_text}` : (limit.resets_at ? `重置：${limit.resets_at}` : "")}</small>
-        </div>
-      );
-    })}
-  </Section>
-);
+const Heading = ({ title, note }) => <h4><span>{title}</span><small>{note}</small></h4>;
 
-const Cost = ({ cost }) => !SHOW_COST ? null : (
-  <Section title="成本估算">
-    <div className="cost-row cost-header"><span /><strong>今日</strong><strong>本週</strong></div>
-    {cost.by_model.map((entry, index) => (
-      <div className="cost-row" key={index}><span>{entry.label || entry.model || ""}</span><strong>{view.formatUsd(entry.today_usd)}</strong><strong>{view.formatUsd(entry.week_usd)}</strong></div>
-    ))}
-    <div className="cost-row total"><span>合計</span><strong>{view.formatUsd(cost.today_usd)}</strong><strong>{view.formatUsd(cost.week_usd)}</strong></div>
-    <small className="note">參考估算值（Max 訂閱制不依此收費）</small>
-  </Section>
-);
+const Moon = ({ camera, elapsed }) => {
+  const point = view.moonPoint(camera.moon.path, elapsed);
+  if (!point) return null;
+  const size = camera.moon.size;
+  return <div className="moon" style={boxStyle([point[0] - size / 2, point[1] - size / 2, size, size])} />;
+};
 
-const Projects = ({ projects }) => !SHOW_PROJECTS ? null : (
-  <Section title="專案排行 (Top 5)">
-    {projects.map((project, index) => <div className="data-row" key={index}><span>{project.name || "未知專案"}</span><span>{view.formatTokens(project.tokens || 0)}</span><strong>{project.percent == null ? "—" : `${project.percent.toFixed(1)}%`}</strong></div>)}
-  </Section>
-);
-
-const SessionRow = ({ session }) => (
-  <div className="data-row"><span>{session.project || "未知專案"} <small>{view.idleText(session.last_active_at, Date.now())}</small></span><span>{view.formatTokens(session.tokens || 0)}</span><strong>{view.sessionPercentText(session) || "—"}</strong></div>
-);
-
-// 不能用 <>…</>：Übersicht 的 JSX 會編成 React.Fragment，但 widget 內沒有 React 變數
-const Sessions = ({ sessions, peer }) => !SHOW_SESSIONS ? null : (
-  <Section title="Session Context">
-    {sessions.map((session, index) => <SessionRow session={session} key={`local-${index}`} />)}
-    {peer && <div className="peer"><h3>{peer.label}</h3>{peer.sessions.map((session, index) => <SessionRow session={session} key={`peer-${index}`} />)}</div>}
-  </Section>
-);
-
-export const render = ({ output }) => {
-  const parsed = view.parseState(output);
-  if (!parsed) return <div className="usage-card empty" style={{ width: WIDTH }} onClick={() => run(OPEN_REPORT)}><style>{style}</style>尚無資料，collector 執行中…</div>;
-  const state = view.normalizeState(parsed);
+const Fire = ({ camera, level }) => {
+  if (level === 0) return null;
+  const [x, y, w, h] = camera.fire;
   return (
-    <div className="usage-card" style={{ width: WIDTH }} onClick={() => run(OPEN_REPORT)}>
-      <style>{style}</style>
-      <Limits limits={state.limits} />
-      <Cost cost={state.cost} />
-      <Projects projects={state.projects.slice(0, 5)} />
-      <Sessions sessions={state.sessions} peer={view.peerView(state)} />
-      {state.errors.length > 0 && <div className="errors">{state.errors.map((error, index) => <div key={index}>{esc(error)}</div>)}</div>}
-      <div className="updated">更新：{esc(state.generated_at)}</div>
+    <div className="fire" style={boxStyle([x, y, w, h])}>
+      {[0, 1, 2, 3].map((frame) => <img key={frame} className={`flame f${frame}`} src={`${ASSETS}/fire-${level}-${frame}.webp`} alt="" />)}
     </div>
   );
 };
 
-export const className = { ...POSITION, width: WIDTH, fontFamily: "-apple-system", fontSize: "12px", color: "var(--text-color)" };
+const Glow = ({ camera, level }) => {
+  const [x, y, w, h] = camera.fire;
+  const radius = w * (0.9 + level * 0.22);
+  return <div className="glow" style={{ ...boxStyle([x + w / 2 - radius, y + h * 0.86 - radius * 0.7, radius * 2, radius * 1.4]), opacity: level * 0.09 }} />;
+};
+
+const Scene = ({ party, session }) => {
+  const name = view.cameraFor(party.length);
+  const camera = scene.cameras[name];
+  const level = view.fireLevel(session && session.percent);
+  const members = view.sceneMembers(party, scene);
+  return (
+    <div className="scene" title="營火＝本次 session 剩餘額度，月亮＝這段時間過了多少">
+      <img className="layer" src={`${ASSETS}/sky-${name}.webp`} alt="" />
+      <Moon camera={camera} elapsed={session && session.elapsed_percent} />
+      <img className="layer" src={`${ASSETS}/land-${name}.webp`} alt="" />
+      <Glow camera={camera} level={level} />
+      {members.map(({ member, box, sprite }) => (
+        <div className="member" key={member.id} style={boxStyle(box)}><i /><img src={`${ASSETS}/${sprite}`} alt="" /></div>
+      ))}
+      <Fire camera={camera} level={level} />
+    </div>
+  );
+};
+
+const Limits = ({ limits }) => (
+  <div className="limits">
+    {limits.length === 0 && <p className="hint">尚無額度資料</p>}
+    {view.visibleLimits(limits).map((limit, index) => {
+      const note = view.limitNote(limit);
+      return (
+        <div className="limit" key={index}>
+          <div className="row"><span className="grow">{limit.label || "未知限制"}</span><span className="muted">{view.resetText(limit)}</span><b className="big">{view.hpText(limit.percent)}</b></div>
+          <Gauge percent={limit.percent} level={view.limitLevel(limit)} tick={limit.elapsed_percent} />
+          <div className={note.warn ? "note warn" : "note"}>{note.text}</div>
+        </div>
+      );
+    })}
+  </div>
+);
+
+const Member = ({ member, index, compact }) => {
+  const project = member.project || "未知專案";
+  const activity = member.state === "active" ? "使用中" : view.idleText(member.last_active_at, Date.now());
+  const hp = view.hpText(member.hp);
+  const host = member.host && <span className="host">{member.host}</span>;
+  return (
+    <div className="mem" title={[project, member.host, activity, `HP ${hp}`].filter(Boolean).join("，")}>
+      <img src={`${ASSETS}/head-${view.memberJob(member, index)}.webp`} alt="" />
+      <div className="grow">
+        <div className="row"><b className="name">{project}</b>{!compact && host}{compact ? <b>{hp}</b> : <span className="muted">{activity}</span>}</div>
+        <div className="row hp">{compact ? host : <span className="muted">HP</span>}<Gauge percent={member.hp} level={view.hpLow(member.hp) ? "warning" : "healthy"} />{!compact && <b className="hp-text">{hp}</b>}</div>
+      </div>
+    </div>
+  );
+};
+
+const Party = ({ party, more, known }) => {
+  const compact = view.partyColumns(party.length) === 2;
+  return (
+    <div>
+      <Heading title="隊伍（HP＝剩餘 context）" note={more > 0 ? `還有 ${more} 位` : ""} />
+      <div className={compact ? "party two" : "party"}>
+        {party.length === 0 && <p className="hint">{known ? "營地裡還沒有人，開始對話就會有隊員報到" : "尚無隊伍資料"}</p>}
+        {party.map((member, index) => <Member key={member.id} member={member} index={index} compact={compact} />)}
+      </div>
+    </div>
+  );
+};
+
+const Cost = ({ cost, daily }) => {
+  const models = view.topModels(cost.by_model).map((row, i) => ({ ...row, color: row.model === "other" ? OTHER_COLOR : MODEL_COLORS[i] }));
+  const heights = view.trendHeights(daily, TREND_HEIGHT);
+  return (
+    <div>
+      <Heading title="旅費（成本估算）" note="估算值，訂閱制不依此收費" />
+      <div className="row total"><b>{view.formatUsd(cost.today_usd)}</b><span className="muted">今日，本週 {view.formatUsdShort(cost.week_usd)}</span></div>
+      <div className="stack">{models.filter((row) => row.today_usd > 0).map((row) => <i key={row.model} style={{ flexGrow: row.today_usd, background: row.color }} />)}</div>
+      <div className="models">
+        {models.length === 0 && <p className="hint">{cost.week_usd == null ? "尚無成本資料" : "本週還沒有用量"}</p>}
+        {models.map((row) => (
+          <div className="row" key={row.model}><i className="dot" style={{ background: row.color }} /><span className="name">{row.label || row.model}</span><span className="muted">本週 {view.formatUsdShort(row.week_usd)}</span><b>{view.formatUsd(row.today_usd)}</b></div>
+        ))}
+      </div>
+      <div className="trend">
+        {daily.length === 0 && <p className="hint">尚無 7 天走勢</p>}
+        {daily.map((day, i) => (
+          <div key={day.date} className={i === daily.length - 1 ? "day today" : "day"} title={`${day.date}：${view.formatUsd(day.usd)}`}><i style={{ height: heights[i] }} /><span>{view.weekdayText(day.date)}</span></div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const Quests = ({ projects, errors, known }) => (
+  <div>
+    <Heading title="委託（專案，今日）" />
+    <div className="quests">
+      {projects.length === 0 && <p className="hint">{known ? "今天還沒有委託" : "尚無專案資料"}</p>}
+      {projects.slice(0, errors.length > 0 ? 3 : 5).map((project, index) => (
+        <div className="row quest" key={index} title={`${project.name || "未知專案"}：${view.formatTokens(project.tokens || 0)} tokens`}>
+          <span className="name">{project.name || "未知專案"}</span><Gauge percent={project.percent} level="normal" /><b>{view.hpText(project.percent)}</b>
+        </div>
+      ))}
+      {errors.length > 0 && <div className="errors" title={errors.join("\n")}>{errors.length > 1 ? `（共 ${errors.length} 則）` : ""}{errors.join("；")}</div>}
+    </div>
+  </div>
+);
+
+export const render = ({ output }) => {
+  const parsed = view.parseState(output);
+  // 沒有 state 檔也走同一個版面，外框才不會跳
+  const state = view.normalizeState(parsed);
+  const updated = parsed ? view.freshness(state.generated_at, Date.now()) : { stale: true, text: "尚無資料，collector 執行中…" };
+  return (
+    <div className="camp-card" onClick={() => run(OPEN_REPORT)}>
+      <style>{style}</style>
+      <Scene party={state.party} session={view.sessionLimit(state.limits)} />
+      <div className="body">
+        <Limits limits={state.limits} />
+        <Party party={state.party} more={state.party_more} known={Boolean(parsed && parsed.party)} />
+        <Cost cost={state.cost} daily={state.daily} />
+        <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
+        <div className={updated.stale ? "updated stale" : "updated"}>{updated.text}</div>
+      </div>
+    </div>
+  );
+};
+
+export const className = { ...POSITION, width: WIDTH };
 
 export const style = `
-  .usage-card { box-sizing: border-box; padding: 10px; border-radius: 8px; background: rgba(255,255,255,.72); color: #202124; box-shadow: 0 2px 12px rgba(0,0,0,.16); backdrop-filter: blur(14px); }
-  .section { margin-bottom: 9px; } h3 { margin: 0 0 5px; font-size: 13px; } .limit { margin-bottom: 6px; }
-  .limit-header, .cost-row, .data-row { display: flex; gap: 8px; align-items: baseline; } .limit-header span, .cost-row span:first-child, .data-row span:first-child { flex: 1; }
-  .progress { height: 7px; overflow: hidden; margin: 3px 0; border-radius: 4px; background: rgba(0,0,0,.18); } .progress-fill { height: 100%; background: #5294e2; } .progress-fill.warning { background: #f0ad4e; } .progress-fill.critical { background: #d9534f; }
-  small, .updated { opacity: .68; font-size: 10px; } .cost-row strong:last-child, .data-row strong { min-width: 80px; text-align: right; } .cost-row strong { min-width: 54px; text-align: right; } .total { margin-top: 3px; } .note { font-style: italic; } .errors { margin: 5px 0; color: #c0392b; } .updated { text-align: right; }
-  @media (prefers-color-scheme: dark) { .usage-card { background: rgba(35,35,38,.82); color: #f2f2f2; box-shadow: 0 2px 12px rgba(0,0,0,.4); } .progress { background: rgba(255,255,255,.2); } .errors { color: #ff8a80; } }
+  .camp-card, .camp-card * { box-sizing: border-box; margin: 0; }
+  .camp-card { width: ${WIDTH}px; height: ${CARD_HEIGHT}px; overflow: hidden; background: #0e1426; color: #e8dcc0; font: 12px/18px -apple-system, "PingFang TC", sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1px #0e1426, 0 0 0 3px #c9a961, 0 16px 40px rgba(0,0,0,.47); }
+  .camp-card b { font-weight: 600; } .camp-card .muted { color: #b8ad93; white-space: nowrap; }
+  .camp-card .row { display: flex; align-items: baseline; gap: 8px; } .camp-card .grow, .camp-card .name { flex: 1; min-width: 0; }
+  .camp-card .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .camp-card .hint { color: #b8ad93; }
+
+  .scene { position: relative; width: 372px; height: 204px; overflow: hidden; background: #241f4a; }
+  .scene > *, .fire img, .member > * { position: absolute; } .scene .layer { left: 0; top: 0; width: 372px; height: 204px; }
+  .moon { border-radius: 50%; background: radial-gradient(circle at 42% 40%, #f8f4e4 0 45%, #e6dfc8 100%); }
+  .glow { background: radial-gradient(closest-side, #ffb163, rgba(255,140,60,.45) 45%, rgba(255,120,40,0)); }
+  .member img, .fire img { left: 0; top: 0; width: 100%; height: 100%; }
+  .member i { left: 16%; top: 90%; width: 68%; height: 10%; background: radial-gradient(closest-side, rgba(8,6,18,.62), rgba(8,6,18,.3) 55%, rgba(8,6,18,0)); }
+  .flame { opacity: 0; animation: camp-flame 1s step-end infinite; } .flame.f0 { animation-delay: -1s; } .flame.f1 { animation-delay: -.75s; } .flame.f2 { animation-delay: -.5s; } .flame.f3 { animation-delay: -.25s; }
+  @keyframes camp-flame { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flame { animation: none; } .flame.f0 { opacity: 1; } }
+
+  .camp-card .body { position: relative; height: ${CARD_HEIGHT - 204}px; padding: 14px 18px 0; }
+  .camp-card h4 { display: flex; align-items: baseline; justify-content: space-between; height: 36px; padding-top: 13px; font-size: 13px; line-height: 19px; font-weight: 600; color: #e3c67e; }
+  .camp-card h4 small { font-size: 11px; font-weight: 400; color: #b8ad93; }
+  .gauge { flex: 1; position: relative; height: 10px; padding: 2px; background: #0a0f1e; box-shadow: 0 0 0 1px rgba(201,169,97,.4); }
+  .gauge i { display: block; height: 6px; background: #c9a961; } .gauge i.healthy { background: #9bbf7a; } .gauge i.warning { background: #d9772f; } .gauge i.critical { background: #dd5144; }
+  .gauge u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #e8dcc0; }
+
+  .limits { display: flex; flex-direction: column; justify-content: space-around; height: 168px; } .limit { height: 56px; }
+  .limit .row { height: 20px; line-height: 20px; margin-bottom: 3px; } .limit .grow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .limit .big { font-size: 15px; }
+  .limit .note { height: 16px; margin-top: 2px; line-height: 16px; font-size: 11px; color: #b8ad93; white-space: nowrap; } .limit .note.warn { font-size: 12px; font-weight: 600; color: #f0934f; }
+
+  .party { height: 204px; } .party.two { display: grid; grid-template-columns: 165px 165px; grid-auto-rows: 48px; gap: 4px 6px; }
+  .mem { display: flex; align-items: center; gap: 9px; height: 48px; margin-bottom: 4px !important; padding: 3px 8px; border: 1px solid rgba(201,169,97,.4); background: #171f38; }
+  .party.two .mem { gap: 7px; margin: 0 !important; padding: 3px 6px; } .mem > img { flex: none; width: 38px; height: 38px; border-radius: 2px; } .party.two .mem > img { width: 34px; height: 34px; }
+  .mem .row.hp { align-items: center; } .mem .hp-text { min-width: 32px; text-align: right; }
+  .mem .host { flex: none; max-width: 90px; padding: 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; line-height: 14px; color: #cfe0f5; background: #2c3f66; border-radius: 2px; } .party.two .host { max-width: 48px; }
+
+  .total { height: 30px; } .total b { font-size: 28px; line-height: 30px; }
+  .stack { display: flex; gap: 2px; height: 10px; margin: 8px 0 7px !important; background: #0a0f1e; } .stack i { flex: 0 0 0; min-width: 2px; }
+  .models { height: 54px; } .models .dot { flex: none; width: 8px; height: 8px; margin-right: -2px; }
+  .trend { display: flex; height: 74px; padding-top: 10px; } .day { display: flex; flex: 0 0 48px; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .day i { width: 36px; background: #7e7049; } .day.today i { background: #d9772f; } .day span { height: 18px; padding-top: 1px; font-size: 11px; line-height: 17px; color: #b8ad93; } .day.today span { color: #e8dcc0; }
+
+  .quests { height: 100px; } .quest { align-items: center !important; height: 20px; } .quest .name { flex: 0 0 84px; } .quest b { width: 34px; text-align: right; }
+  .errors { display: -webkit-box; height: 36px; margin-top: 2px !important; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 11px; color: #ff9d8a; }
+  .updated { position: absolute; left: 18px; right: 18px; bottom: 7px; height: 18px; font-size: 11px; text-align: right; color: #b8ad93; }
+  .updated.stale { padding: 0 6px; text-align: center; font-weight: 600; color: #0e1426; background: #f0934f; }
 `;

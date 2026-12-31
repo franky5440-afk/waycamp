@@ -1,5 +1,11 @@
 "use strict";
 
+const JOBS = ["scholar", "warrior", "hunter", "cleric", "merchant", "thief", "apothecary", "dancer"];
+const STALE_MS = 5 * 60 * 1000;
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
 function formatTokens(tokens) {
   if (tokens >= 1000000) return (tokens / 1000000).toFixed(2) + "M";
   if (tokens >= 1000) return (tokens / 1000).toFixed(1) + "K";
@@ -49,14 +55,17 @@ function normalizeState(input) {
   return Object.assign({}, source, {
     ok: typeof source.ok === "boolean" ? source.ok : false,
     errors: Array.isArray(source.errors) ? source.errors.slice() : [],
-    limits: Array.isArray(source.limits) ? source.limits.slice() : [],
-    projects: Array.isArray(source.projects) ? source.projects.slice() : [],
+    limits: Array.isArray(source.limits) ? source.limits.filter(isRecord) : [],
+    projects: Array.isArray(source.projects) ? source.projects.filter(isRecord) : [],
     sessions: Array.isArray(source.sessions) ? source.sessions.slice() : [],
+    daily: Array.isArray(source.daily) ? source.daily.filter(isRecord) : [],
+    party: Array.isArray(source.party) ? source.party.filter(isRecord).slice(0, 8) : [],
+    party_more: isNumber(source.party_more) && source.party_more > 0 ? source.party_more : 0,
     cost: Object.assign({}, sourceCost, {
       today_usd: Object.prototype.hasOwnProperty.call(sourceCost, "today_usd") ? sourceCost.today_usd : null,
       week_usd: Object.prototype.hasOwnProperty.call(sourceCost, "week_usd") ? sourceCost.week_usd : null,
       pricing_version: Object.prototype.hasOwnProperty.call(sourceCost, "pricing_version") ? sourceCost.pricing_version : null,
-      by_model: Array.isArray(sourceCost.by_model) ? sourceCost.by_model.slice() : [],
+      by_model: Array.isArray(sourceCost.by_model) ? sourceCost.by_model.filter(isRecord) : [],
     }),
     generated_at: Object.prototype.hasOwnProperty.call(source, "generated_at") ? source.generated_at : null,
   });
@@ -94,7 +103,159 @@ function peerView(state) {
   return sessions.length > 0 ? { label: peer.label, sessions } : null;
 }
 
+function cameraFor(count) {
+  if (count <= 3) return "near";
+  return count <= 5 ? "mid" : "far";
+}
+
+function fireLevel(usedPercent) {
+  if (!isNumber(usedPercent) || usedPercent >= 100) return 0;
+  return 5 - Math.floor(Math.max(0, usedPercent) / 20);
+}
+
+function moonPoint(path, elapsedPercent) {
+  if (!isNumber(elapsedPercent)) return null;
+  const at = barPercent(elapsedPercent) / 100 * (path.length - 1);
+  const i = Math.min(Math.floor(at), path.length - 2);
+  return [0, 1].map((axis) => path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (at - i));
+}
+
+// 職業會拿來組檔名，不在名單內的一律換成該位子的預設職業
+function memberJob(member, index) {
+  return JOBS.includes(member.job) ? member.job : JOBS[index % JOBS.length];
+}
+
+function sceneMembers(party, scene) {
+  const slots = scene.cameras[cameraFor(party.length)].slots;
+  const bottom = (placed) => placed.box[1] + placed.box[3];
+  return party.slice(0, slots.length).map((member, i) => ({
+    member,
+    box: slots[i].box,
+    sprite: `${memberJob(member, i)}-${slots[i].side}.webp`,
+  })).sort((a, b) => bottom(a) - bottom(b)); // 腳越高＝站越後面，先畫才會被前排遮住
+}
+
+function durationText(minutes) {
+  const total = Math.max(1, Math.round(minutes));
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor(total % 1440 / 60);
+  const parts = days > 0
+    ? [`${days} 天`, hours && `${hours} 小時`]
+    : [hours && `${hours} 小時`, total % 60 && `${total % 60} 分`];
+  return parts.filter(Boolean).join(" ");
+}
+
+function forecastText(limit) {
+  const forecast = limit.forecast;
+  if (!isRecord(forecast)) return "";
+  if (forecast.status === "early" && isNumber(forecast.early_minutes)) {
+    return `照這速度，會提早 ${durationText(forecast.early_minutes)}用完`;
+  }
+  if (forecast.status === "ok" && isNumber(forecast.percent_at_reset)) {
+    return `重置前約用到 ${Math.round(forecast.percent_at_reset)}%`;
+  }
+  return "";
+}
+
+// 額度列下方那一行：已經用完就不再談「會提早用完」
+function limitNote(limit) {
+  if (isNumber(limit.percent) && limit.percent >= 100) return { text: "⚠ 額度已用完", warn: true };
+  const text = forecastText(limit);
+  const warn = text !== "" && limit.forecast.status === "early";
+  return { text: warn ? `⚠ ${text}` : text, warn };
+}
+
+function limitLevel(limit) {
+  const level = progressLevel(limit.severity, barPercent(limit.percent));
+  return level === "normal" && limitNote(limit).warn ? "warning" : level;
+}
+
+function resetText(limit) {
+  const text = limit.resets_in_text;
+  if (typeof text !== "string" || text === "") return "";
+  return text.endsWith("後") ? `${text}重置` : text;
+}
+
+function sessionLimit(limits) {
+  return limits.find((limit) => limit.kind === "session" || limit.label === "本次 session") || null;
+}
+
+// 版面只有三條的位置；API 多給時留第一條與用得最兇的兩條
+function visibleLimits(limits) {
+  if (limits.length <= 3) return limits;
+  const top = limits.slice(1).sort((a, b) => barPercent(b.percent) - barPercent(a.percent)).slice(0, 2);
+  return limits.filter((limit, i) => i === 0 || top.includes(limit));
+}
+
+function topModels(models) {
+  if (models.length <= 3) return models;
+  const rest = models.slice(2);
+  const sum = (key) => {
+    const values = rest.map((row) => row[key]).filter(isNumber);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  return models.slice(0, 2).concat({ model: "other", label: "其他", today_usd: sum("today_usd"), week_usd: sum("week_usd") });
+}
+
+function formatUsdShort(value) {
+  if (!isNumber(value) || value < 10) return formatUsd(value);
+  return "$" + String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ",");
+}
+
+function hpText(hp) {
+  return isNumber(hp) ? `${Math.round(hp)}%` : "—";
+}
+
+function hpLow(hp) {
+  return isNumber(hp) && hp < 40;
+}
+
+function partyColumns(count) {
+  return count > 4 ? 2 : 1;
+}
+
+function trendHeights(daily, maxHeight) {
+  const values = daily.map((day) => isNumber(day.usd) && day.usd > 0 ? day.usd : 0);
+  const max = Math.max(0, ...values);
+  return values.map((value) => value === 0 ? 0 : Math.max(2, Math.round(value / max * maxHeight)));
+}
+
+function weekdayText(date) {
+  // 只有日期的字串會被當成 UTC，所以也用 UTC 取星期，才不會差一天
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return Number.isNaN(day) ? "" : "日一二三四五六"[day];
+}
+
+function freshness(generatedAt, nowMs) {
+  const at = typeof generatedAt === "string" ? Date.parse(generatedAt) : NaN;
+  if (Number.isNaN(at)) return { stale: true, text: "⚠ 更新時間不明" };
+  const taipei = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString();
+  const sameDay = taipei(at).slice(0, 10) === taipei(nowMs).slice(0, 10);
+  const clock = (sameDay ? "" : taipei(at).slice(5, 10).replace("-", "/") + " ") + taipei(at).slice(11, 16);
+  if (nowMs - at <= STALE_MS) return { stale: false, text: `更新：${clock}` };
+  return { stale: true, text: `⚠ 資料停在 ${clock}，已 ${durationText((nowMs - at) / 60000)}沒更新` };
+}
+
 module.exports = {
+  cameraFor,
+  fireLevel,
+  moonPoint,
+  memberJob,
+  sceneMembers,
+  forecastText,
+  limitNote,
+  limitLevel,
+  resetText,
+  sessionLimit,
+  visibleLimits,
+  topModels,
+  formatUsdShort,
+  hpText,
+  hpLow,
+  partyColumns,
+  trendHeights,
+  weekdayText,
+  freshness,
   formatTokens,
   formatUsd,
   formatContextWindow,
