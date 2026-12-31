@@ -172,19 +172,9 @@ def _scan_session_file(path: Path, dispatch: bool = False) -> Tuple[Optional[Dic
     return last_usage, model_id, sdk_session
 
 
-def active_sessions(projects_dir: Path, window_minutes: Optional[int] = 5,
-                    limit: int = 3, dispatch_dir: Path = None) -> List[Dict[str, Any]]:
-    """回傳窗口內還在活動的 session，依最近活動由新到舊，最多 limit 條。
-    window_minutes 為 None 時不設窗口：idle 多久都照列（Frank 2026-09-21）。
-
-    每一條的欄位（不得增減鍵名）：
-        project          str            專案短名（反解自目錄名）
-        tokens           int            當下 context 佔用
-        context_window   int | None     分母；查不到 modelId 時為 None
-        percent          float | None   佔比，四捨五入到小數一位；分母 None 時為 None
-        model            str | None     modelId 原字串
-        last_active_at   str            台灣時間 ISO 字串
-    """
+def _candidates(projects_dir: Path, window_minutes: Optional[int],
+                dispatch_dir: Path = None) -> List[Tuple[float, Path, Any, bool]]:
+    """只靠 mtime 列出逐字稿，由新到舊：（mtime, 檔案, 專案目錄或名稱, 是否 Dispatch）。"""
     projects_dir = Path(projects_dir)
     if not projects_dir.exists() and (dispatch_dir is None or not Path(dispatch_dir).exists()):
         return []
@@ -236,40 +226,71 @@ def active_sessions(projects_dir: Path, window_minutes: Optional[int] = 5,
     # 依最近活動由新到舊
     candidates.sort(key=lambda item: item[0], reverse=True)
 
+    return candidates
+
+
+def _session_row(mtime: float, session_file: Path, project_dir: Any, is_dispatch: bool,
+                 names: Dict[Path, str]) -> Optional[Dict[str, Any]]:
+    """打開一個逐字稿組成一列；不該列入就回 None。names 是專案名的暫存。"""
+    try:
+        last_usage, model_id, sdk_session = _scan_session_file(
+            session_file, dispatch=is_dispatch)
+    except OSError:
+        # 單一檔案讀不到就跳過，不讓整批掛掉
+        return None
+    if last_usage is None:
+        # 還沒對話的 session 沒有數字可顯示，不列入
+        return None
+    if sdk_session:
+        # Agent SDK／claude -p 的短命 session 不列入，也不佔 limit。
+        return None
+    tokens = context_tokens(last_usage)
+    if model_id is None:
+        context_window = None
+        percent = None
+    elif "[1m]" in model_id or model_id.startswith(NATIVE_1M_MODELS):
+        context_window = LONG_CONTEXT_WINDOW
+        percent = round(tokens / context_window * 100, 1)
+    else:
+        context_window = DEFAULT_CONTEXT_WINDOW
+        percent = round(tokens / context_window * 100, 1)
+    # 專案名與 C 區塊（專案排行）共用同一套反解，畫面上不得出現兩種名字
+    if is_dispatch:
+        project = project_dir
+    else:
+        if project_dir not in names:
+            names[project_dir] = transcript_scan.project_name(project_dir)
+        project = names[project_dir]
+    return {
+        "project": project,
+        "tokens": tokens,
+        "context_window": context_window,
+        "percent": percent,
+        "model": model_id,
+        "last_active_at": datetime.fromtimestamp(mtime, tz=TW).isoformat(),
+    }
+
+
+def active_sessions(projects_dir: Path, window_minutes: Optional[int] = 5,
+                    limit: int = 3, dispatch_dir: Path = None) -> List[Dict[str, Any]]:
+    """回傳窗口內還在活動的 session，依最近活動由新到舊，最多 limit 條。
+    window_minutes 為 None 時不設窗口：idle 多久都照列（Frank 2026-09-21）。
+
+    每一條的欄位（不得增減鍵名）：
+        project          str            專案短名（反解自目錄名）
+        tokens           int            當下 context 佔用
+        context_window   int | None     分母；查不到 modelId 時為 None
+        percent          float | None   佔比，四捨五入到小數一位；分母 None 時為 None
+        model            str | None     modelId 原字串
+        last_active_at   str            台灣時間 ISO 字串
+    """
     rows: List[Dict[str, Any]] = []
-    for mtime, session_file, project_dir, is_dispatch in candidates:
-        try:
-            last_usage, model_id, sdk_session = _scan_session_file(
-                session_file, dispatch=is_dispatch)
-        except OSError:
-            # 單一檔案讀不到就跳過，不讓整批掛掉
+    names: Dict[Path, str] = {}
+    for candidate in _candidates(Path(projects_dir), window_minutes, dispatch_dir):
+        row = _session_row(*candidate, names)
+        if row is None:
             continue
-        if last_usage is None:
-            # 還沒對話的 session 沒有數字可顯示，不列入
-            continue
-        if sdk_session:
-            # Agent SDK／claude -p 的短命 session 不列入，也不佔 limit。
-            continue
-        tokens = context_tokens(last_usage)
-        if model_id is None:
-            context_window = None
-            percent = None
-        elif "[1m]" in model_id or model_id.startswith(NATIVE_1M_MODELS):
-            context_window = LONG_CONTEXT_WINDOW
-            percent = round(tokens / context_window * 100, 1)
-        else:
-            context_window = DEFAULT_CONTEXT_WINDOW
-            percent = round(tokens / context_window * 100, 1)
-        rows.append({
-            # 專案名與 C 區塊（專案排行）共用同一套反解，畫面上不得出現兩種名字
-            "project": (project_dir if is_dispatch
-                        else transcript_scan.project_name(project_dir)),
-            "tokens": tokens,
-            "context_window": context_window,
-            "percent": percent,
-            "model": model_id,
-            "last_active_at": datetime.fromtimestamp(mtime, tz=TW).isoformat(),
-        })
+        rows.append(row)
         if len(rows) >= limit:
             break
     return rows

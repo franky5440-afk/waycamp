@@ -143,7 +143,7 @@ def _format_resets_in_text(resets_at_utc: str) -> str:
 def normalize_limits(api_result):
     """把 API 的 limits 陣列轉成 SPEC §4.1 的格式。
 
-    每個元素：{label, percent, severity, resets_at, resets_in_text}
+    每個元素：{label, kind, percent, severity, resets_at, resets_in_text}
     - label：scope.model.display_name 優先，否則依 kind 對應中文，
       認不得的 kind 也要給非空標題（不可吞掉該條目）。
     - resets_at：換算成台灣時間（UTC+8）的 ISO 字串。
@@ -181,6 +181,7 @@ def normalize_limits(api_result):
 
         out.append({
             "label": label,
+            "kind": kind,
             "percent": percent,
             "severity": severity,
             "resets_at": resets_at_tw,
