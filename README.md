@@ -131,4 +131,4 @@ Context 佔用＝最後一則回覆的 `input_tokens + cache_read_input_tokens +
 
 ## 授權
 
-[Apache License 2.0](LICENSE)
+程式碼採用 [Apache License 2.0](LICENSE)。**角色圖不在此範圍**：保留所有權利，只能隨 Waycamp 安裝使用，不能用在別處、單獨散布或販售，詳見 [ART-NOTICE.md](ART-NOTICE.md)。

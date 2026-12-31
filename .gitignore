@@ -24,3 +24,6 @@ CONTRACT*.md
 
 # Claude Code 本機權限設定：按「Don't Ask Again」會把整條指令（可能含憑證）存進來，任何層級都不進版控（2026-11-08 S-42）
 **/.claude/settings.local.json
+
+# 角色算圖腳本與產物：不公開
+art/

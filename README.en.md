@@ -133,4 +133,4 @@ The cost figures shown are **estimates only**, not an official bill. Actual bill
 
 ## License
 
-[Apache License 2.0](LICENSE)
+Code is [Apache License 2.0](LICENSE). **The character art is not**: all rights reserved. Use it with Waycamp, but don't reuse it elsewhere, share it on its own or sell it. See [ART-NOTICE.md](ART-NOTICE.md).
