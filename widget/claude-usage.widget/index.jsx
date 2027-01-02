@@ -5,7 +5,7 @@ import scene from "./assets/scene.json";
 export const WIDTH = 372;
 // 外框永遠這麼高：內容變多時由各區塊自己讓位，不撐高卡片
 export const CARD_HEIGHT = 1011;
-// 桌面位置（px）。Übersicht 不支援滑鼠拖拉，要換位置就改這裡，
+// 桌面位置（px）。大小可以拉角落調整，位置不行，要換位置就改這裡，
 // 例如右下角改成 { bottom: 20, right: 20 }
 export const POSITION = { top: 20, left: 20 };
 export const refreshFrequency = 2000;
@@ -16,7 +16,7 @@ const OPEN_REPORT = 'open "$HOME/.cache/claude-usage-widget/report.html"';
 
 // 特效（火焰、人物動作）全開或全關；window.localStorage 會記住選擇
 const storage = () => { try { return window.localStorage; } catch (error) { return undefined; } };
-export const initialState = { output: "", effects: view.loadEffects(storage()) };
+export const initialState = { output: "", effects: view.loadEffects(storage()), scale: view.loadScale(storage()) };
 export const updateState = view.nextState;
 
 // 圖片網址都要帶 ?v=${scene.version}：Übersicht 會快取圖片，不帶的話換圖後會拿舊圖配新尺寸
@@ -198,31 +198,69 @@ const EffectsSwitch = ({ on, dispatch }) => {
   return <button type="button" className="fx" aria-pressed={on} onClick={toggle} title={on ? "按一下關掉所有動畫，比較省電" : "按一下讓火焰和旅人動起來"}>特效：{on ? "全開" : "全關"}</button>;
 };
 
-export const render = ({ output, effects = true }, dispatch) => {
+const CARD = { width: WIDTH, height: CARD_HEIGHT };
+const CORNER = view.resizeCorner(POSITION);
+const fit = (scale) => view.fitScale(scale, CARD, POSITION, { width: window.innerWidth, height: window.innerHeight });
+
+// 放在卡片外層：在卡片裡面的話，放開滑鼠會被當成點卡片而打開報表
+const ResizeHandle = ({ scale, dispatch }) => {
+  const start = (event) => {
+    if (event.button !== 0) return;
+    const handle = event.currentTarget;
+    const { clientX, clientY, pointerId } = event;
+    let current = scale;
+    const move = (e) => {
+      current = fit(view.dragScale(scale, e.clientX - clientX, e.clientY - clientY, CARD, POSITION));
+      dispatch({ type: "SET_SCALE", scale: current });
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      if (current !== scale) view.saveScale(storage(), current);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", end, { once: true });
+    handle.setPointerCapture(pointerId);
+  };
+  return <div className={`resize resize-${Object.keys(CORNER).join("-")}`} style={CORNER} onPointerDown={start} title={`拉角落調整大小（目前 ${Math.round(scale * 100)}%）`} />;
+};
+
+export const render = ({ output, effects = true, scale: wanted = 1 }, dispatch) => {
+  const scale = fit(wanted);
   const { state: text, live } = view.splitOutput(output);
   const parsed = view.parseState(text);
   // 沒有 state 檔也走同一個版面，外框才不會跳
   const state = view.normalizeState(parsed);
   const updated = parsed ? view.freshness(state.generated_at, Date.now()) : { stale: true, text: "尚無資料，collector 執行中…" };
   return (
-    <div className={effects ? "camp-card fx-on" : "camp-card"} onClick={() => run(OPEN_REPORT)}>
-      <style>{style}</style>
-      <Scene party={state.party} live={live} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
-      <div className="body">
-        <Limits limits={state.limits} tools={state.tools} />
-        <Party party={state.party} live={live} more={state.party_more} known={Boolean(parsed && parsed.party)} />
-        <Cost cost={state.cost} daily={state.daily} />
-        <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
-        <EffectsSwitch on={effects} dispatch={dispatch} />
-        <div className={updated.stale ? "updated stale" : "updated"}>{updated.text}</div>
+    <div className="camp-frame" style={{ width: WIDTH * scale, height: CARD_HEIGHT * scale }}>
+      <div className={effects ? "camp-card fx-on" : "camp-card"} style={{ transform: `scale(${scale})` }} onClick={() => run(OPEN_REPORT)}>
+        <style>{style}</style>
+        <Scene party={state.party} live={live} session={view.sessionLimit(state.limits)} tone={view.toneFor(new Date())} />
+        <div className="body">
+          <Limits limits={state.limits} tools={state.tools} />
+          <Party party={state.party} live={live} more={state.party_more} known={Boolean(parsed && parsed.party)} />
+          <Cost cost={state.cost} daily={state.daily} />
+          <Quests projects={state.projects} errors={state.errors.map(String)} known={Boolean(parsed && parsed.projects)} />
+          <EffectsSwitch on={effects} dispatch={dispatch} />
+          <div className={updated.stale ? "updated stale" : "updated"}>{updated.text}</div>
+        </div>
       </div>
+      <ResizeHandle scale={scale} dispatch={dispatch} />
     </div>
   );
 };
 
-export const className = { ...POSITION, width: WIDTH };
+export const className = { ...POSITION };
 
 export const style = `
+  .camp-frame { position: relative; } .camp-card { transform-origin: 0 0; }
+  .resize { position: absolute; width: 18px; height: 18px; cursor: nwse-resize; -webkit-user-select: none; user-select: none; } .resize-top-right, .resize-bottom-left { cursor: nesw-resize; }
+  .resize::before { content: ""; position: absolute; inset: 2px; opacity: .85; background: repeating-linear-gradient(135deg, transparent 0 2px, #e3c67e 2px 3.5px); clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .resize-bottom-right::before { transform: rotate(180deg); } .resize-top-right::before { transform: scaleX(-1); } .resize-bottom-left::before { transform: scaleY(-1); }
+  .resize:hover::before { opacity: 1; }
+  /* 拖拉時讓把手蓋滿螢幕：Übersicht 一發現滑鼠離開 widget 就會停收滑鼠事件，往外拉會斷掉 */
+  .resize:active::after { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+
   .camp-card, .camp-card * { box-sizing: border-box; margin: 0; }
   .camp-card { width: ${WIDTH}px; height: ${CARD_HEIGHT}px; overflow: hidden; background: #0e1426; color: #e8dcc0; font: 12px/18px -apple-system, "PingFang TC", sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1px #0e1426, 0 0 0 3px #c9a961, 0 16px 40px rgba(0,0,0,.47); }
   .camp-card b { font-weight: 600; } .camp-card .muted { color: #b8ad93; white-space: nowrap; }

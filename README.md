@@ -101,7 +101,8 @@ launchd 會固定使用 `/usr/bin/python3` 執行 collector，因為 macOS 其�
   | 全關 | 1.2% | 16.1% |
 
   也就是特效大約多用一顆核心的 13%（整台約 1.1%）。數字會隨當時開的視窗浮動，舊機器上可能更高，我們沒有實測過。如果覺得負擔太大，請先切到「全關」，並[開 issue](https://github.com/franky5440-afk/waycamp/issues) 告訴我們機型、macOS 版本和大概的 CPU 用量，我們會再修正。
-- **位置**：Übersicht 不支援滑鼠拖拉。要換位置，改 `widget/claude-usage.widget/index.jsx` 最上面的 `POSITION`（預設左上角 `{ top: 20, left: 20 }`，右下角例如 `{ bottom: 20, right: 20 }`），存檔後自動生效。
+- **大小**：拉卡片右下角的斜線把手，整張會等比例放大縮小（60%～200%，不會超出螢幕），放開後會記住。
+- **位置**：不能用滑鼠拖拉。要換位置，改 `widget/claude-usage.widget/index.jsx` 最上面的 `POSITION`（預設左上角 `{ top: 20, left: 20 }`，右下角例如 `{ bottom: 20, right: 20 }`），存檔後自動生效。
 - **開機自動啟動**：Übersicht 預設不會隨開機啟動。到「系統設定 → 一般 → 登入項目」把 Übersicht 加進去。
 - **憑證**：macOS 先讀鑰匙圈裡 Claude Code 的登入資訊，讀不到才讀 `~/.claude/.credentials.json`，一樣只讀不寫。
 - **Dispatch 用量**：若有使用 Claude 桌面版的 Dispatch，它的 token 會一併計入成本估算與專案排行（顯示為 `Dispatch`），進行中的對話也會列在 Session Context 與隊伍。這部分讀的是桌面版在本機的內部紀錄檔，格式未公開，桌面版改版後可能暫時讀不到。

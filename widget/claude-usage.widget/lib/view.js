@@ -146,8 +146,50 @@ function saveEffects(storage, on) {
   }
 }
 
+// 卡片大小：拉角落等比例縮放，倍率記在瀏覽器儲存區，讀不到就用原始大小
+const SCALE_KEY = "claude-usage-widget.scale";
+const MIN_SCALE = 0.6; // 再小字就看不清楚了
+const MAX_SCALE = 2;
+const SCREEN_MARGIN = 4;
+
+function loadScale(storage) {
+  try {
+    const scale = Number(storage.getItem(SCALE_KEY));
+    return Number.isFinite(scale) && scale > 0 ? scale : 1;
+  } catch (error) {
+    return 1;
+  }
+}
+
+function saveScale(storage, scale) {
+  try {
+    storage.setItem(SCALE_KEY, String(scale));
+  } catch (error) {
+    // 存不了只是下次開機會回到原始大小，不影響這次調整
+  }
+}
+
+// 不能大到超出螢幕，否則角落的把手跑到畫面外就拉不回來
+function fitScale(scale, card, position, screen) {
+  const room = (length, a, b) => length - (a ?? b ?? 0) - SCREEN_MARGIN;
+  const max = Math.min(MAX_SCALE, room(screen.width, position.left, position.right) / card.width, room(screen.height, position.top, position.bottom) / card.height);
+  return Math.max(MIN_SCALE, Math.min(scale, max));
+}
+
+// 卡片固定在 POSITION 那一角，把手在對角；橫向與直向取拉得比較多的那個
+function dragScale(start, dx, dy, card, position) {
+  const x = (position.left == null ? -dx : dx) / card.width;
+  const y = (position.top == null ? -dy : dy) / card.height;
+  return Math.round((start + (Math.abs(x) > Math.abs(y) ? x : y)) * 1000) / 1000;
+}
+
+function resizeCorner(position) {
+  return { [position.top == null ? "top" : "bottom"]: 0, [position.left == null ? "left" : "right"]: 0 };
+}
+
 function nextState(event, previous) {
   if (event.type === "SET_EFFECTS") return { ...previous, effects: event.effects };
+  if (event.type === "SET_SCALE") return { ...previous, scale: event.scale };
   return { ...previous, output: event.output };
 }
 
@@ -414,6 +456,11 @@ module.exports = {
   toneFor,
   loadEffects,
   saveEffects,
+  loadScale,
+  saveScale,
+  fitScale,
+  dragScale,
+  resizeCorner,
   nextState,
   skyBody,
   memberJob,
