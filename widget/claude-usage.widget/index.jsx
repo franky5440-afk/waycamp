@@ -200,7 +200,7 @@ const EffectsSwitch = ({ on, dispatch }) => {
 
 const CARD = { width: WIDTH, height: CARD_HEIGHT };
 const CORNER = view.resizeCorner(POSITION);
-const fit = (scale) => view.fitScale(scale, CARD, POSITION, { width: window.innerWidth, height: window.innerHeight });
+const fit = (scale) => view.fitScale(scale, CARD, POSITION, view.desktopArea(window));
 
 // 放在卡片外層：在卡片裡面的話，放開滑鼠會被當成點卡片而打開報表
 const ResizeHandle = ({ scale, dispatch }) => {

@@ -169,18 +169,30 @@ function saveScale(storage, scale) {
   }
 }
 
-// 不能大到超出螢幕，否則角落的把手跑到畫面外就拉不回來
-function fitScale(scale, card, position, screen) {
-  const room = (length, a, b) => length - (a ?? b ?? 0) - SCREEN_MARGIN;
-  const max = Math.min(MAX_SCALE, room(screen.width, position.left, position.right) / card.width, room(screen.height, position.top, position.bottom) / card.height);
-  return Math.max(MIN_SCALE, Math.min(scale, max));
+// 桌面可用範圍：視窗大小，以及四邊被 Dock 蓋掉多少。每次重畫都重讀，換解析度或移動 Dock 會跟著變
+function desktopArea(win) {
+  const { innerWidth: width, innerHeight: height, screenX, screenY, screen } = win;
+  const covered = (value) => (value > 0 ? value : 0); // 讀不到（NaN）就當作沒被蓋住
+  const left = screen.availLeft - screenX;
+  const top = screen.availTop - screenY;
+  return { width, height, left: covered(left), right: covered(width - left - screen.availWidth), top: covered(top), bottom: covered(height - top - screen.availHeight) };
 }
 
-// 卡片固定在 POSITION 那一角，把手在對角；橫向與直向取拉得比較多的那個
+// 不能大到超出桌面或被 Dock 蓋住，否則角落的把手點不到就拉不回來
+function fitScale(scale, card, position, area) {
+  const corner = resizeCorner(position);
+  const covered = (side) => (side in corner && area[side]) || 0;
+  const maxWidth = area.width - (position.left ?? position.right ?? 0) - covered("left") - covered("right") - SCREEN_MARGIN;
+  const maxHeight = area.height - (position.top ?? position.bottom ?? 0) - covered("top") - covered("bottom") - SCREEN_MARGIN;
+  return Math.max(MIN_SCALE, Math.min(scale, MAX_SCALE, maxWidth / card.width, maxHeight / card.height));
+}
+
+// 卡片固定在 POSITION 那一角，把手在對角。等比例縮放時角落只能沿對角線走，取離滑鼠最近的那一點
 function dragScale(start, dx, dy, card, position) {
-  const x = (position.left == null ? -dx : dx) / card.width;
-  const y = (position.top == null ? -dy : dy) / card.height;
-  return Math.round((start + (Math.abs(x) > Math.abs(y) ? x : y)) * 1000) / 1000;
+  const x = position.left == null ? -dx : dx;
+  const y = position.top == null ? -dy : dy;
+  const change = (x * card.width + y * card.height) / (card.width ** 2 + card.height ** 2);
+  return Math.round((start + change) * 1000) / 1000;
 }
 
 function resizeCorner(position) {
@@ -458,6 +470,7 @@ module.exports = {
   saveEffects,
   loadScale,
   saveScale,
+  desktopArea,
   fitScale,
   dragScale,
   resizeCorner,

@@ -35,17 +35,33 @@ test("大小有上下限，而且角落的把手一定留在螢幕內", () => {
   assert.ok(20 + 1000 * view.fitScale(1, CARD, topLeft, { width: 1440, height: 870 }) <= 870, "小螢幕自動縮到放得下");
 });
 
-test("往外拉變大、往內推變小，橫拉直拉斜拉都跟著滑鼠", () => {
-  const drag = (dx, dy, position = topLeft) => view.dragScale(1, dx, dy, CARD, position);
-  assert.equal(drag(0, 0), 1);
-  assert.equal(drag(100, 0), 1.25);
-  assert.equal(drag(0, 250), 1.25);
-  assert.equal(drag(100, 250), 1.25);
-  assert.equal(drag(-100, 0), 0.75);
-  assert.equal(drag(0, -250), 0.75);
-  // 卡片靠右下時把手在左上角，方向相反
-  assert.equal(drag(-100, -250, bottomRight), 1.25);
-  assert.equal(drag(100, 0, bottomRight), 0.75);
+test("不能被 Dock 蓋住：上限要扣掉把手那一側的 Dock", () => {
+  // 實際桌面：3360×1890，選單列 30、Dock 86，Übersicht 視窗從選單列下方開始
+  const win = { innerWidth: 3360, innerHeight: 1860, screenX: 0, screenY: 30, screen: { availLeft: 0, availTop: 30, availWidth: 3360, availHeight: 1774 } };
+  const area = view.desktopArea(win);
+  assert.deepEqual(area, { width: 3360, height: 1860, left: 0, right: 0, top: 0, bottom: 86 });
+  const max = view.fitScale(9, CARD, topLeft, area);
+  assert.ok(20 + 1000 * max <= 1774 && 20 + 1000 * max > 1760, String(max));
+  // Dock 在右邊、而且是第二個螢幕（座標不是從 0 開始）
+  const side = view.desktopArea({ innerWidth: 1000, innerHeight: 3000, screenX: 3360, screenY: -200, screen: { availLeft: 3360, availTop: -200, availWidth: 900, availHeight: 3000 } });
+  assert.deepEqual(side, { width: 1000, height: 3000, left: 0, right: 100, top: 0, bottom: 0 });
+  assert.ok(20 + 400 * view.fitScale(9, { width: 800, height: 1000 }, topLeft, side) <= 900);
+  // 讀不到可用範圍就當作沒有 Dock，不能算出 NaN
+  assert.deepEqual(view.desktopArea({ innerWidth: 1000, innerHeight: 900, screen: {} }), { width: 1000, height: 900, left: 0, right: 0, top: 0, bottom: 0 });
+});
+
+test("角落跟著滑鼠：停在離滑鼠最近的位置，不會衝過頭", () => {
+  const corner = (dx, dy) => { const k = view.dragScale(1, dx, dy, CARD, topLeft) - 1; return [k * CARD.width, k * CARD.height]; };
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1.5, `${a} ${b}`));
+  near(corner(0, 0), [0, 0]);
+  near(corner(100, 250), [100, 250]);
+  near(corner(-80, -200), [-80, -200]);
+  for (const [dx, dy] of [[100, 100], [300, 300], [-100, -100], [100, 0], [0, 200]]) {
+    const [x, y] = corner(dx, dy);
+    assert.ok(Math.hypot(x, y) <= Math.hypot(dx, dy) + 1.5, `滑鼠移動 ${dx},${dy}，角落卻移動 ${x},${y}`);
+    assert.ok(Math.abs((dx - x) * CARD.width + (dy - y) * CARD.height) < 2000, "要是離滑鼠最近的點");
+  }
+  assert.equal(view.dragScale(1, -100, -250, CARD, bottomRight), 1.25, "卡片靠右下時方向相反");
 });
 
 test("把手在固定點的對角", () => {
