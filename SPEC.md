@@ -354,11 +354,11 @@ A 區塊額度是同一帳號、數字本來相同，**不合併**。
   - `forecast`：`{"status": "ok"|"early"|"unknown", "percent_at_reset", "early_minutes"}`。用窗口開始至今的平均速度推算；已過不到 5%、沒有重置時間或數字是舊資料時為 `unknown`，不猜。
 - `daily`：固定 7 筆 `{"date","usd"}`，由舊到新，最後一筆是今天。
 - `party`：最多 8 筆 `{"id","project","job","hp","state","last_active_at","host","address","status"}`，另有 `party_more`（沒列出的人數）。
-  - 兩小時內有活動的對話都入隊，不足 3 位用最近閒置的補到 3；另一台電腦的對話（§13）也入隊，`host` 為其名稱，本機為 `null` 且優先。
+  - 兩小時內有活動的對話都入隊，沒有就是 0 人，不補位（Frank 2027-01-03）；另一台電腦的對話（§13）也入隊，`host` 為其名稱，本機為 `null` 且優先。
   - `hp`＝離自動壓縮還剩幾 %，跟 Claude Code 狀態列、Herdr 同一個算法；查不到分母為 `null`。分母預設：原生 1M 的新模型 40 萬，其他用模型容量；`~/.claude/settings.json` 的 `autoCompactWindow`（個別模型優先）有設就照設定。環境變數與關閉自動壓縮的情況不處理。`sessions[].percent` 仍以模型容量計算。
   - 主對話在等子代理時自己的檔不會更新，所以子代理的活動時間算進主對話。
   - 職業與站位記在 `party_jobs.json`，同一個對話固定。
-  - `address`：這個對話所在的 Herdr 終端機位址，沒有為 `null`。`status`：Claude Code 自己記錄的狀態（`working`／`blocked`／`rest`；`shell` 算作業中、`waiting` 算等回應），不認得或沒有為 `null`。詳見 §14.7。
+  - `address`：這個對話所在的 Herdr 終端機位址，沒有為 `null`。`status`：Claude Code 自己記錄的狀態（`working`／`blocked`／`rest`；`shell` 算作業中、`waiting` 算等回應），不認得或沒有為 `null`。本機對話不在 `~/.claude/sessions/` 的執行中清單＝已經關掉，直接記 `rest`（Frank 2027-01-03）；清單讀不到或不完整、以及 Dispatch 的對話維持 `null`，由畫面用最近 5 分鐘有沒有活動判斷。詳見 §14.7。
 
 ### 14.2 畫面
 

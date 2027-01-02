@@ -52,11 +52,11 @@ def test_節流窗口內的舊資料仍標明是舊的(tmp_path, monkeypatch):
     assert main.fetch_usage_throttled()[1] is None, "抓成功之後舊資料標記要清掉"
 
 
-def test_collect_不打開子代理檔且補位的舊檔有上限(tmp_path, monkeypatch):
+def test_collect_不打開子代理檔與舊檔(tmp_path, monkeypatch):
     proj = tmp_path / "-Users-u-Claude-demo"
     for i in range(5):
         _write(proj / "s1" / "subagents" / f"agent-{i}.jsonl", 1)
-    for i in range(party.MAX_OLD_FILES + 20):
+    for i in range(5):
         _write(proj / f"empty{i}.jsonl", 300 + i, usage=False)
     opened = []
     real = session_context._scan_session_file
@@ -67,8 +67,7 @@ def test_collect_不打開子代理檔且補位的舊檔有上限(tmp_path, monk
 
     monkeypatch.setattr(session_context, "_scan_session_file", spy)
     assert party.collect(tmp_path) == []
-    assert len(opened) == party.MAX_OLD_FILES
-    assert not any("subagents" in p.parts for p in opened)
+    assert opened == []
 
 
 def test_collect_的_id_跨次呼叫不變(tmp_path):
@@ -129,16 +128,10 @@ def test_子代理在忙時主對話也算活動中(tmp_path):
     os.utime(d / "main.jsonl", (old - 999, old - 999))
     (sub / "agent-1.jsonl").write_text(line, encoding="utf-8")
     rows = party.collect(tmp_path)
-    assert len(rows) == 3
+    assert len(rows) == 1
     age = datetime.now(TW) - datetime.fromisoformat(rows[0]["last_active_at"])
     assert age < timedelta(minutes=1)
     assert rows[0]["id"] == party._row_id(d / "main.jsonl")
-
-
-def test_另一台的人也算進最少三位():
-    from tests.test_camp_data import _build, _peer, _row
-    members, _, _ = _build([_row(1, 1), _row(2, 300)], _peer(2))
-    assert [m["host"] for m in members].count(None) == 1 and len(members) == 3
 
 
 def test_回鍋的人搶不走在場者的職業():

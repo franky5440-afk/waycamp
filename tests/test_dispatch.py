@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from collector import history, main, session_context, transcript_scan
+from collector import history, main, party, session_context, transcript_scan
 
 TW = timezone(timedelta(hours=8))
 
@@ -150,6 +150,14 @@ def test_dispatch_主_session_列入_context(tmp_path):
         "project": "Dispatch", "tokens": 100468, "context_window": 1000000, "percent": 10.0,
         "model": "claude-opus-5", "last_active_at": out[0]["last_active_at"],
     }], "子代理的行（parent_tool_use_id 非 null）不算主線 context"
+
+
+def test_dispatch_在隊伍裡不帶對話編號(tmp_path):
+    """Dispatch 不在 ~/.claude/sessions 裡，帶了編號會被當成已經關掉。"""
+    d = tmp_path / "dispatch"
+    _write(_ditto(d), [_system("claude-opus-5"), _assistant(_usage(read=5), mid="a")])
+    [row] = party.collect(tmp_path / "projects", d)
+    assert row["session_id"] is None
 
 
 def test_dispatch_的_opus_5_一律是_1m(tmp_path):

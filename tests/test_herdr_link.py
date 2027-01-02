@@ -1,7 +1,8 @@
 """與 Herdr 旅人卡片同步：對話對應、職業名冊、狀態備援。沒有 Herdr 時一切照舊。
 
 介面：
-  herdr.load(home) -> {"addresses": {sessionId: address}, "jobs": {address: job}, "status": {sessionId: "working"|"blocked"|"rest"}, "remotes": [遠端位址]}
+  herdr.load(home) -> {"addresses": {sessionId: address}, "jobs": {address: job}, "status": {sessionId: "working"|"blocked"|"rest"}, "remotes": [遠端位址],
+                      "running": [正在跑的 sessionId]，清單讀不到是 None}
   party.build(rows, peer, now, memory, links=None)；隊員多 address、status 兩欄（沒有就是 None）
 """
 import json
@@ -15,7 +16,7 @@ from collector import herdr, main, party
 
 NOW = datetime(2026, 12, 31, 12, 0, tzinfo=timezone(timedelta(hours=8)))
 JOBS = party.JOBS
-EMPTY = {"addresses": {}, "jobs": {}, "status": {}, "remotes": []}
+EMPTY = {"addresses": {}, "jobs": {}, "status": {}, "remotes": [], "running": None}
 
 
 def _hc(home, body, code=0):
@@ -115,6 +116,20 @@ def test_Claude_自己寫的狀態只認得這幾種而且不碰鑰匙檔(tmp_pa
         assert herdr.load(tmp_path)["status"] == want, raw
 
 
+
+def test_正在跑的對話清單_讀不準就說不知道(tmp_path):
+    d = tmp_path / ".claude/sessions"
+    running = lambda: herdr.load(tmp_path)["running"]
+    assert running() is None, "沒有這個資料夾（舊版 Claude Code）"
+    _put(d / "999999.json", {"sessionId": "dead", "status": "busy"})
+    assert running() == [], "全部關掉＝確定沒人在跑，不是不知道"
+    me = d / f"{os.getpid()}.json"
+    _put(me, {"sessionId": "live", "status": "新的狀態"})
+    assert running() == ["live"], "狀態不認得也算在跑"
+    _put(me, '{"sessionId": "li')
+    assert running() is None, "程式活著但檔案寫到一半"
+
+
 # --- 隊伍 ------------------------------------------------------------------
 
 def _row(i, minutes=1):
@@ -132,6 +147,17 @@ def test_隊員帶位址與狀態_對話編號不外流():
     assert (by["s1"]["address"], by["s1"]["status"]) == ("t1", None)
     assert (by["s2"]["address"], by["s2"]["status"]) == (None, "rest")
     assert "sid1" not in json.dumps([members, mem])
+
+
+
+def test_關掉的對話馬上算休息_不用最近活動去猜():
+    def status(running, **row):
+        [m] = party.build([{**_row(1), **row}], None, NOW, {}, _links(running=running))[0]
+        return m["status"]
+    assert status(["別人"]) == "rest" and status([]) == "rest"
+    assert status(["sid1"]) is None, "還在跑但狀態不認得：照舊看最近活動"
+    assert status(None) is None, "清單讀不到：照舊看最近活動"
+    assert status([], session_id=None) is None, "Dispatch 不在清單裡，不能當成關掉"
 
 
 def test_名冊的職業優先而且可以重複():

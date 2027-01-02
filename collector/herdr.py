@@ -101,33 +101,36 @@ def _alive(pid: int) -> bool:
     return True
 
 
-def _running(sessions: Path) -> Tuple[Dict[str, str], Dict[str, str]]:
-    """正在跑的對話：（編號 -> 狀態, 編號 -> 名稱）。"""
+def _running(sessions: Path) -> Tuple[Dict[str, str], Dict[str, str], bool]:
+    """正在跑的對話：（編號 -> 狀態, 編號 -> 名稱, 清單是否完整）。"""
     try:
         paths = sorted(sessions.iterdir())
     except OSError:
-        return {}, {}
+        return {}, {}, False
     found: Dict[str, str] = {}
     names: Dict[str, str] = {}
+    complete = True
     for path in paths:
         name = PID_FILE.fullmatch(path.name)
         if not name or not _alive(int(name.group(1))):
             continue
         data = _read_json(path)
         if not isinstance(data, dict) or not _valid(SESSION_ID, data.get("sessionId")):
+            complete = False  # 程式活著但讀不出是哪個對話
             continue
         names[data["sessionId"]] = data.get("name")
         raw = data.get("status")
         # 其他值不猜
         if isinstance(raw, str) and raw in STATUS:
             found[data["sessionId"]] = STATUS[raw]
-    return found, names
+    return found, names, complete
 
 
-def load(home: Optional[Path] = None) -> Dict[str, Dict[str, str]]:
+def load(home: Optional[Path] = None) -> Dict[str, Any]:
     home = Path(home) if home is not None else Path.home()
     traveler = home / ".config" / "herdr-app" / "data" / "traveler"
     terminals = _terminals(home)
-    status, names = _running(home / ".claude" / "sessions")
+    status, names, complete = _running(home / ".claude" / "sessions")
     return {"addresses": _addresses(terminals, traveler, names), "jobs": _jobs(traveler),
-            "status": status, "remotes": [a for a in terminals if "/" in a]}
+            "status": status, "remotes": [a for a in terminals if "/" in a],
+            "running": sorted(names) if complete else None}

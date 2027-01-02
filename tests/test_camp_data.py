@@ -115,12 +115,11 @@ def test_欄位與數值():
     assert members[2]["hp"] == 0
 
 
-def test_兩小時內全列閒置只補到三位():
+def test_只列兩小時內的_可以沒有人():
     ids = lambda rows: {m["id"] for m in _build(rows)[0]}
-    assert ids([_row(1, 1), _row(2, 300), _row(3, 400), _row(4, 500)]) == {"s1", "s2", "s3"}
-    assert ids([_row(i, i) for i in range(1, 6)] + [_row(9, 300)]) == {"s1", "s2", "s3", "s4", "s5"}
-    assert ids([_row(1, 120), _row(2, 121), _row(3, 1), _row(4, 2)]) == {"s1", "s3", "s4"}
-    assert ids([]) == set()
+    assert ids([_row(1, 1), _row(2, 300), _row(3, 400)]) == {"s1"}
+    assert ids([_row(1, 120), _row(2, 121)]) == {"s1"}
+    assert ids([_row(1, 300)]) == set() and ids([]) == set()
 
 
 def test_超過八位取最近的並回報人數():
@@ -185,18 +184,18 @@ def _session(projects, name, minutes, model="claude-opus-5-6"):
     os.utime(f, (ts, ts))
 
 
-def test_collect_讀出兩小時內全部並補到三位(tmp_path):
+def test_collect_只讀出兩小時內的(tmp_path):
     for i in range(5):
         _session(tmp_path, f"a{i}", i)
     for i in range(3):
         _session(tmp_path, f"z{i}", 300 + i)
     rows = party.collect(tmp_path)
-    assert {r["project"] for r in rows} >= {f"a{i}" for i in range(5)}
+    assert {r["project"] for r in rows} == {f"a{i}" for i in range(5)}
     assert len({r["id"] for r in rows}) == len(rows) and all(isinstance(r["id"], str) and r["id"] for r in rows)
     assert not any("/" in r["id"] for r in rows), "id 不得帶出本機路徑"
     for i in range(5):
         (tmp_path / f"-Users-u-Claude-a{i}" / f"a{i}.jsonl").unlink()
-    assert len(party.collect(tmp_path)) == 3
+    assert party.collect(tmp_path) == []
 
 
 def test_既有_sessions_欄位不變(tmp_path):

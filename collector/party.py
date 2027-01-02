@@ -12,12 +12,9 @@ JOBS = ("scholar", "warrior", "hunter", "cleric", "merchant", "thief", "apotheca
 
 RECENT_SECONDS = 2 * 60 * 60
 ACTIVE_SECONDS = 5 * 60
-MIN_MEMBERS = 3
 MAX_MEMBERS = 8
-# 每 30 秒跑一次，讀檔量要有上限：兩小時內的對話最多收這麼多，
-# 為了補位最多再打開這麼多個舊檔（沒對話過的與 SDK 的檔不算人，要往下找）
+# 每 30 秒跑一次，讀檔量要有上限：兩小時內的對話最多收這麼多
 MAX_ROWS = 64
-MAX_OLD_FILES = 40
 # 記住職業的對話數上限，避免記憶檔一直長大
 MAX_REMEMBERED = 100
 
@@ -49,25 +46,20 @@ def _main_candidates(projects_dir: Path, dispatch_dir):
 
 
 def collect(projects_dir, dispatch_dir=None, settings=None) -> List[Dict[str, Any]]:
-    """回傳帶 id 的對話列，由新到舊：兩小時內全部，不足 3 個就補最近的。"""
+    """回傳帶 id 的對話列，由新到舊，只收兩小時內的。"""
     now = time.time()
     rows: List[Dict[str, Any]] = []
-    old_opened = 0
     names: Dict[Path, str] = {}
     for mtime, path, project_dir, is_dispatch in _main_candidates(
             Path(projects_dir), dispatch_dir):
-        if len(rows) >= MAX_ROWS:
+        if len(rows) >= MAX_ROWS or now - mtime > RECENT_SECONDS:
             break
-        recent = now - mtime <= RECENT_SECONDS
-        if not recent and (len(rows) >= MIN_MEMBERS or old_opened >= MAX_OLD_FILES):
-            break
-        if not recent:
-            old_opened += 1
         row = session_context._session_row(mtime, path, project_dir, is_dispatch, names)
         if row is None:
             continue
         row["id"] = _row_id(path)
-        row["session_id"] = path.stem  # 只拿來跟 Herdr 對照，不寫進任何輸出
+        # 只拿來跟 Herdr 與執行中清單對照，不寫進任何輸出；Dispatch 兩邊都沒有
+        row["session_id"] = None if is_dispatch else path.stem
         row["compact_window"] = session_context.compact_window(
             row["model"], row["context_window"], settings)
         rows.append(row)
@@ -129,10 +121,6 @@ def _select(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], remotes:
     eligible = [r for r in local if _age(r, now) <= RECENT_SECONDS]
     remote = sorted((r for r in _peer_rows(peer, remotes) if _age(r, now) <= RECENT_SECONDS),
                     key=lambda r: _age(r, now))
-    # 排序後兩小時內的在前面，所以補位就是接著往下拿
-    shortage = MIN_MEMBERS - len(eligible) - len(remote)
-    if shortage > 0:
-        eligible = local[:len(eligible) + shortage]
     everyone = eligible + remote
     chosen = {r["id"] for r in everyone[:MAX_MEMBERS]}
     # 新隊員照傳入順序就座，不照活動時間
@@ -141,8 +129,18 @@ def _select(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], remotes:
     return order, len(everyone) - len(order)
 
 
+def _status(row: Dict[str, Any], links: Dict[str, Any]) -> Optional[str]:
+    session = row.get("session_id")
+    status = row.get("status") or links.get("status", {}).get(session)
+    running = links.get("running")
+    # 清單讀得到卻沒有這個對話＝已經關掉，不能讓畫面用最近活動時間去猜
+    if status is None and session and running is not None and session not in running:
+        return "rest"
+    return status
+
+
 def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datetime,
-          memory: Any, links: Optional[Dict[str, Dict[str, str]]] = None
+          memory: Any, links: Optional[Dict[str, Any]] = None
           ) -> Tuple[List[Dict[str, Any]], int, Dict[str, Any]]:
     """回傳（隊員, 沒列出的人數, 要存起來的記憶）。"""
     memory = memory if isinstance(memory, dict) else {}
@@ -199,7 +197,7 @@ def build(rows: List[Dict[str, Any]], peer: Optional[Dict[str, Any]], now: datet
             "last_active_at": row.get("last_active_at"),
             "host": row.get("host"),
             "address": addresses[member],
-            "status": row.get("status") or links.get("status", {}).get(row.get("session_id")),
+            "status": _status(row, links),
         })
 
     # 在場的排到最後，超過上限時先忘掉最久沒出現的
