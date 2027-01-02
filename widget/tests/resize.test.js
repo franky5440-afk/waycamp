@@ -35,19 +35,15 @@ test("大小有上下限，而且角落的把手一定留在螢幕內", () => {
   assert.ok(20 + 1000 * view.fitScale(1, CARD, topLeft, { width: 1440, height: 870 }) <= 870, "小螢幕自動縮到放得下");
 });
 
-test("不能被 Dock 蓋住：上限要扣掉把手那一側的 Dock", () => {
-  // 實際桌面：3360×1890，選單列 30、Dock 86，Übersicht 視窗從選單列下方開始
-  const win = { innerWidth: 3360, innerHeight: 1860, screenX: 0, screenY: 30, screen: { availLeft: 0, availTop: 30, availWidth: 3360, availHeight: 1774 } };
-  const area = view.desktopArea(win);
-  assert.deepEqual(area, { width: 3360, height: 1860, left: 0, right: 0, top: 0, bottom: 86 });
-  const max = view.fitScale(9, CARD, topLeft, area);
-  assert.ok(20 + 1000 * max <= 1774 && 20 + 1000 * max > 1760, String(max));
-  // Dock 在右邊、而且是第二個螢幕（座標不是從 0 開始）
-  const side = view.desktopArea({ innerWidth: 1000, innerHeight: 3000, screenX: 3360, screenY: -200, screen: { availLeft: 3360, availTop: -200, availWidth: 900, availHeight: 3000 } });
-  assert.deepEqual(side, { width: 1000, height: 3000, left: 0, right: 100, top: 0, bottom: 0 });
-  assert.ok(20 + 400 * view.fitScale(9, { width: 800, height: 1000 }, topLeft, side) <= 900);
-  // 讀不到可用範圍就當作沒有 Dock，不能算出 NaN
-  assert.deepEqual(view.desktopArea({ innerWidth: 1000, innerHeight: 900, screen: {} }), { width: 1000, height: 900, left: 0, right: 0, top: 0, bottom: 0 });
+test("不能被 Dock 蓋住：上限用扣掉選單列與 Dock 的可用範圍", () => {
+  // 2027-01-02 在真的 Übersicht 裡量到的值；screenY 是錯的（實際是 30），所以不能拿視窗位置來算
+  const win = { innerWidth: 3360, innerHeight: 1860, screenX: 0, screenY: 1890, screen: { availLeft: 0, availTop: 30, availWidth: 3360, availHeight: 1774 } };
+  assert.deepEqual(view.desktopArea(win), { width: 3360, height: 1774 });
+  const bottom = 20 + 1000 * view.fitScale(9, CARD, topLeft, view.desktopArea(win));
+  assert.ok(bottom <= 1774 && bottom > 1760, String(bottom));
+  // Dock 在側邊時扣寬度；讀不到可用範圍就用視窗大小，不能算出 NaN
+  assert.deepEqual(view.desktopArea({ ...win, screen: { availWidth: 3270, availHeight: 1860 } }), { width: 3270, height: 1860 });
+  assert.deepEqual(view.desktopArea({ ...win, screen: {} }), { width: 3360, height: 1860 });
 });
 
 test("角落跟著滑鼠：停在離滑鼠最近的位置，不會衝過頭", () => {
